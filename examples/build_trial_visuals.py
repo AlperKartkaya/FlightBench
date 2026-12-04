@@ -39,6 +39,23 @@ DECISION_RATES = {
     "gpt-6-luna": ("gpt-6-luna", "input_tokens", 0.10),
     "gemini-decision-1": ("gemini-decision-1", "total_input_tokens", 0.10),
 }
+AUDITED_DECISION_CAMPAIGN = "2026-12-03-decision-apis"
+CONTINUOUS_DECISION_CAMPAIGN = "2026-12-04-decision-realtime-continuous"
+LIQUID_LOCKSTEP_CAMPAIGN = "2026-12-04-liquid-direct-lockstep"
+COLAB_CAMPAIGN = "2026-12-03-colab-local-models"
+H2O_MODEL = "h2oai/h2o-lightning-31b"
+# Number of replay-verified identical request, answer and action sequences.
+AUDITED_LOCKSTEP_REPEATS = {
+    "subq-snap-1.2": 10,
+    "drex-max-v1.2": 10,
+    "liquid/d1.3-ultra": 10,
+    "perplexity/pplx-decider-v1.3:free": 2,
+    "antdigital/lingdt-decision-fast-1.0:free": 2,
+}
+LOCKSTEP_REPEATS_BY_CAMPAIGN = {
+    AUDITED_DECISION_CAMPAIGN: AUDITED_LOCKSTEP_REPEATS,
+    LIQUID_LOCKSTEP_CAMPAIGN: {"d1-ultra": 2, "d1.2-ultra": 2},
+}
 SCORED_STATUSES = {
     "landed",
     "unsafe_touchdown",
@@ -61,6 +78,15 @@ MODELS = {
     "Microsoft-Decision-1.1": ("Decision API", "Microsoft Decision 1.1", ""),
     "gpt-6-luna": ("Decision API", "Luna Decision API", ""),
     "gemini-decision-1": ("Decision API", "Gemini Decision 1", ""),
+    "subq-snap-1.2": ("Decision API", "SubQ Snap 1.2", ""),
+    "drex-max-v1.2": ("Decision API", "Drex Max v1.2", ""),
+    "liquid/d1.3-ultra": ("Decision API", "Liquid d1.3-ultra", ""),
+    "d1-ultra": ("Decision API", "Liquid d1-ultra", ""),
+    "d1.2": ("Decision API", "Liquid d1.2", ""),
+    "d1.2-ultra": ("Decision API", "Liquid d1.2-ultra", ""),
+    "d1.3-ultra": ("Decision API", "Liquid d1.3-ultra", ""),
+    "perplexity/pplx-decider-v1.3:free": ("Decision API", "Perplexity Decider v1.3", ""),
+    "antdigital/lingdt-decision-fast-1.0:free": ("Decision API", "LingDT Decision Fast 1.0", ""),
     "glide-v1.2": ("Local", "GLiDE v1.2", ""),
     "bison-1": ("Local", "Bison 1", ""),
     "pplx-decider-v1.3": ("Local", "Decider v1.3 27B", ""),
@@ -69,6 +95,9 @@ MODELS = {
     "strands-decider-31B-gemma4-v2-2611": ("Local", "Strands Decider v2 31B", ""),
     "kudhab": ("Local", "Kudhab", ""),
     "karpo-decision-31B": ("Local", "Karpo Decision 31B", ""),
+    H2O_MODEL: ("Local", "H2O Lightning 31B", ""),
+    "t-tech/T-Decision-1-27B": ("Local", "T-Decision 1 27B", ""),
+    "vllm-sr/d3-turbo": ("Local", "d3-turbo", ""),
 }
 TRIAL_GROUPS = ("Jev", "Codex", "Local", "Decision API")
 GLIDE = "2026-11-20-glide-v1.2-easy-20-continuous"
@@ -115,7 +144,15 @@ def summarize(trials):
     for row in trials:
         mode, model = row["mode"], row["model"]
         key = (mode, model, row["campaign"], row["group"])
-        seed, run_id = int(row["seed"]), UUID(row["run_id"])
+        # Only the saved Colab status, not the episode ID/hash, survived for this reference run.
+        status_only = (
+            (mode, model, row["campaign"]) == ("lockstep", H2O_MODEL, COLAB_CAMPAIGN)
+            and row["status"] == "landed"
+            and not row["run_id"]
+            and not row["episode_sha256"]
+        )
+        seed = int(row["seed"])
+        run_id = None if status_only else UUID(row["run_id"])
         score = float(row["score"])
         latency = float(row["mean_latency_ms"])
         success = row["status"] == "landed"
@@ -133,15 +170,28 @@ def summarize(trials):
             or latency <= 0
         ):
             raise ValueError(f"Invalid trial: {row}")
-        run_ids.add(run_id)
-        cost = float(row["api_cost_usd"]) if model == SOL_MODEL or model in DECISION_RATES else None
-        if cost is not None and (not isfinite(cost) or cost <= 0):
+        if run_id is not None:
+            run_ids.add(run_id)
+        priced = (
+            model.startswith("jev-") or model == SOL_MODEL or MODELS[model][0] == "Decision API"
+        )
+        cost = float(row["api_cost_usd"]) if priced else None
+        if cost is not None and (
+            not isfinite(cost) or cost < 0 or (cost == 0 and not model.endswith(":free"))
+        ):
             raise ValueError(f"Invalid flight cost: {row}")
         groups[key][seed] = (score if success else None, latency, cost)
 
     results = {}
-    for (mode, model, _, _), runs in groups.items():
+    for (mode, model, campaign, _), runs in groups.items():
         expected = SEEDS[:1] if mode == "lockstep" and MODELS[model][0] == "Local" else SEEDS
+        repeats = (
+            LOCKSTEP_REPEATS_BY_CAMPAIGN.get(campaign, {}).get(model)
+            if mode == "lockstep"
+            else None
+        )
+        if repeats:
+            expected = SEEDS[:repeats]
         if set(runs) != set(expected) or (mode, model) in results:
             raise ValueError(f"Expected exactly one complete cohort for {mode}/{model}")
         successful = [score for score, _, _ in runs.values() if score is not None]
@@ -152,12 +202,18 @@ def summarize(trials):
             "average": mean(successful) if successful else None,
             "mean_latency_s": mean(latency for _, latency, _ in runs.values()) / 1000,
         }
+        if repeats:
+            if len({score for score, _, _ in runs.values()}) != 1:
+                raise ValueError(f"Verified repeat cohort has conflicting outcomes: {model}")
+            stats.update(
+                successful=int(bool(successful)), failed=int(not successful), repeated=True
+            )
         if model == SOL_MODEL:
             # Match the historical columns: use the best flight, with the lowest seed on a tie.
             seed = max(runs, key=lambda s: (runs[s][0] if runs[s][0] is not None else -1, -s))
             _, latency, cost = runs[seed]
             stats.update(api_cost_usd=cost, mean_latency_s=latency / 1000)
-        elif model in DECISION_RATES:
+        elif runs[expected[0]][2] is not None:
             stats["api_cost_usd"] = mean(cost for _, _, cost in runs.values())
     return results
 
@@ -168,6 +224,45 @@ def read_json(path):
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def jev_flight_cost(run, responses):
+    """Use provider input-token counts, including the drained realtime response."""
+    from flightbench.benchmark import JEV_INPUT_RATE
+
+    model = run["config"]["model"]
+    realtime = run["config"]["mode"] == "realtime"
+    decisions = run["decisions"]
+    if (
+        not responses
+        or len(responses) != run["diagnostics"]["requests_started"]
+        or not 0 <= len(responses) - len(decisions) <= int(realtime)
+    ):
+        raise ValueError("Incomplete Jev response journal")
+    tokens = 0
+    for index, event in enumerate(responses):
+        response = event["response"]
+        usage = response["usage"]
+        count = usage["input_tokens"]
+        if (
+            event["status"] != 200
+            or event["request"]["model"] != model
+            or response["model"] != model
+            or type(count) is not int
+            or count <= 0
+        ):
+            raise ValueError("Invalid Jev pricing evidence")
+        if index < len(decisions):
+            info = decisions[index]["decision_info"]
+            if (
+                event["request"]["state"] != info["input"]
+                or usage != info["usage"]
+                or {axis: answer["choice"] for axis, answer in response["answers"].items()}
+                != info["action_ids"]
+            ):
+                raise ValueError("Jev provider response does not match the recorded decision")
+        tokens += count
+    return tokens * JEV_INPUT_RATE / 1_000_000
 
 
 def decision_flight_cost(run, responses):
@@ -351,14 +446,15 @@ def refresh_local():
                         )
                     ):
                         raise ValueError(f"Incomplete or ineligible short-context usage: {folder}")
-                elif config["model"] in DECISION_RATES:
+                elif config["controller"] == "jev" or config["model"] in DECISION_RATES:
                     with (folder / "provider.jsonl").open() as journal:
-                        responses = [
-                            event
-                            for line in journal
-                            if (event := json.loads(line)).get("status") == 200
-                        ]
-                    cost = decision_flight_cost(run, responses)
+                        responses = [json.loads(line) for line in journal]
+                    if config["controller"] == "jev":
+                        cost = jev_flight_cost(run, responses)
+                    else:
+                        cost = decision_flight_cost(
+                            run, [e for e in responses if e.get("status") == 200]
+                        )
                 trials.append(
                     {
                         "campaign": campaign,
@@ -376,6 +472,20 @@ def refresh_local():
                 )
     for campaign in (A100, A100_FOLLOWUP):
         trials.extend(a100_trials(campaign))
+    # Preserve audited imports that do not use the legacy campaign layout.
+    if SOURCE.exists():
+        with SOURCE.open(newline="") as handle:
+            trials.extend(
+                row
+                for row in csv.DictReader(handle)
+                if row["campaign"]
+                in (
+                    AUDITED_DECISION_CAMPAIGN,
+                    CONTINUOUS_DECISION_CAMPAIGN,
+                    LIQUID_LOCKSTEP_CAMPAIGN,
+                    COLAB_CAMPAIGN,
+                )
+            )
     summarize(trials)
     with SOURCE.open("w", newline="") as handle:
         writer = csv.DictWriter(handle, fieldnames=FIELDS, lineterminator="\n")
@@ -448,7 +558,7 @@ def a100_trials(campaign=A100):
 
 
 def merge_rows(historical, results):
-    """Keep selected-flight metrics and show only low effort where applicable."""
+    """Keep historical metrics where cohort measurements are not used."""
     cohorts = {(mode, *MODELS[model]): stats for (mode, model), stats in results.items()}
     rows = []
     for row in historical:
@@ -456,6 +566,8 @@ def merge_rows(historical, results):
             continue
         key = tuple(row[field] for field in ("mode", "family", "model", "effort"))
         stats = cohorts.pop(key, None)
+        if row["family"] == "Jev" and stats and "api_cost_usd" in stats:
+            row = row | {"api_cost_usd": stats["api_cost_usd"], "cost_lower_bound_usd": None}
         rows.append(with_scores(row, stats))
     reference = {r["mode"]: r for r in historical if r["model"] == "Jev 1.14"}
     for (mode, family, model, effort), stats in cohorts.items():
@@ -477,7 +589,14 @@ def merge_rows(historical, results):
         }
         rows.append(with_scores(row, stats))
 
-    def group_key(row):
+    for row in rows:
+        baseline = results.get((row["mode"], "jev-1.14.0"), {}).get("api_cost_usd")
+        if baseline:
+            cost, lower = row["api_cost_usd"], row["cost_lower_bound_usd"]
+            row["cost_ratio"] = cost / baseline if cost is not None else None
+            row["cost_ratio_lower_bound"] = lower / baseline if lower is not None else None
+
+    def ranking_group(row):
         return (
             MODES.index(row["mode"]),
             TRIAL_GROUPS.index("Codex" if row["effort"] else row["family"]),
@@ -485,9 +604,11 @@ def merge_rows(historical, results):
 
     def sort_key(row):
         score, latency = row["score"], row["mean_latency_s"]
+        rate = row.get("success_rate", 0) if row["mode"] == "realtime" else 0
         return (
-            *group_key(row),
+            *ranking_group(row),
             score is None,
+            -rate,
             -score if score is not None else (inf if latency is None else latency),
             row["model"],
         )
@@ -500,9 +621,9 @@ def merge_rows(historical, results):
         ),
         key=sort_key,
     )
-    for _, group_rows in groupby(ordered, key=group_key):
+    for _, group_rows in groupby(ordered, key=ranking_group):
         group = list(group_rows)
-        best = group[0]["score"]
+        best = max((r["score"] for r in group if r["score"] is not None), default=None)
         average = max(
             (r["trial_average_score"] for r in group if r["trial_average_score"] is not None),
             default=None,
@@ -530,15 +651,16 @@ def with_scores(row, stats):
         if count != len(SEEDS) or stats["best"] != stats["average"]:
             raise ValueError("Microsoft Decision 1.1 display requires ten identical successes")
         kinds = ["repeat"] * 9 + ["success"]
-    elif row["mode"] == "lockstep" and row["family"] == "Local":
+    elif row["mode"] == "lockstep" and (row["family"] == "Local" or stats.get("repeated")):
         if count + stats["failed"] != 1:
-            raise ValueError("Local lockstep requires exactly one flight")
+            raise ValueError("Collapsed lockstep requires exactly one counted flight")
         kinds = ["repeat"] * 9 + ["success" if count else "fail"]
     else:
         kinds = ["success"] * count + ["fail"] * stats["failed"]
     return dict(
         row,
         score=stats["best"],
+        success_rate=None if "repeat" in kinds else count / (count + stats["failed"]),
         segments=[{"i": i, "kind": kind} for i, kind in enumerate(kinds)],
         trial_best=f"{stats['best']:.2f}" if count else "—",
         trial_average=f"{stats['average']:.2f}" if count else "—",
@@ -556,6 +678,8 @@ def chart(results, theme):
 
 
 def main():
+    import vl_convert as vlc
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--refresh-local", action="store_true")
     if parser.parse_args().refresh_local:
@@ -563,7 +687,9 @@ def main():
     with SOURCE.open(newline="") as handle:
         results = summarize(csv.DictReader(handle))
     for theme in THEMES:
-        (OUTPUT / f"ten-trial-{theme}.svg").write_text(chart(results, theme))
+        svg = chart(results, theme)
+        (OUTPUT / f"ten-trial-{theme}.svg").write_text(svg)
+        (OUTPUT / f"ten-trial-{theme}.png").write_bytes(vlc.svg_to_png(svg, scale=2))
 
 
 if __name__ == "__main__":

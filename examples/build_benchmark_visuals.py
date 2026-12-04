@@ -179,6 +179,9 @@ def display_rows(rows: list[dict], show_effort=True) -> list[dict]:
         for row in cohort:
             cost = row["api_cost_usd"]
             plotted_cost = cost if cost is not None else row["cost_lower_bound_usd"]
+            cost_ratio = (
+                row["cost_ratio"] if cost is not None else row.get("cost_ratio_lower_bound")
+            )
             precision = 4 if row["family"] in ("Jev", "Decision API") else 3
             label = row["model"] + (f" · {row['effort']}" if show_effort and row["effort"] else "")
             displayed.append(
@@ -194,9 +197,8 @@ def display_rows(rows: list[dict], show_effort=True) -> list[dict]:
                     if row["family"] == "Jev"
                     else (
                         "—"
-                        if plotted_cost is None
-                        else ("≥" if cost is None else "")
-                        + f"{row['cost_ratio'] or row['cost_ratio_lower_bound']:.1f}×"
+                        if cost_ratio is None
+                        else ("≥" if cost is None else "") + f"{cost_ratio:.1f}×"
                     ),
                     latency_comparison="1×"
                     if row["family"] == "Jev"
@@ -242,7 +244,11 @@ def leaderboard(rows: list[dict], mode: str, palette: dict, trial_scores=False) 
         position += 30
         previous_group = group
     y = {"field": "row_y", "type": "quantitative", "axis": None, "scale": None}
-    base = {"data": {"values": data}, "height": position - 15, "encoding": {"y": y}}
+    base = {
+        "data": {"values": data},
+        "height": position - 15 - (7 if trial_scores else 0),
+        "encoding": {"y": y},
+    }
 
     def column(title, width, layers):
         return dict(
@@ -373,7 +379,7 @@ def leaderboard(rows: list[dict], mode: str, palette: dict, trial_scores=False) 
         score_columns = [score]
 
     def metric(field, x, width, best):
-        return text(field, width / 2, "center", best) if trial_scores else text(field, x, best=best)
+        return text(field, width / 2, "center") if trial_scores else text(field, x, best=best)
 
     cost = column(
         ["API COST", "PER FLIGHT"] if trial_scores else "API COST / FLIGHT  ↓",
@@ -459,7 +465,7 @@ def figure_spec(rows: list[dict], theme: str, trial_scores=False) -> dict:
     def note(lines):
         return {
             "width": 1010,
-            "height": 16 * len(lines),
+            "height": 16 * len(lines) + 7,  # Move the table's trimmed space below the note.
             "data": {"values": [{"line": line, "y": 8 + 16 * i} for i, line in enumerate(lines)]},
             "mark": {"type": "text", "fontSize": 13, "color": p["muted"]},
             "encoding": {
@@ -471,19 +477,16 @@ def figure_spec(rows: list[dict], theme: str, trial_scores=False) -> dict:
 
     panels = [legend, leaderboard(displayed, "lockstep", p), leaderboard(displayed, "realtime", p)]
     if trial_scores:
-        panels = [leaderboard(displayed, "realtime", p, trial_scores=True)]
-        if not any(
-            r["mode"] == "realtime" and r["family"] != "Jev" and r["score"] is not None
-            for r in rows
-        ):
-            panels.append(
-                note(["No other evaluated model achieved a successful realtime landing."])
-            )
-        panels += [
+        panels = [
+            leaderboard(displayed, "realtime", p, trial_scores=True),
+            note(["No other evaluated model achieved a successful realtime landing."]),
             leaderboard(displayed, "lockstep", p, trial_scores=True),
             note(
                 [
-                    "Within each group: highest best score first; unscored models by fastest mean latency.",
+                    (
+                        "Models are ranked by success rate and best score, "
+                        "or by mean latency if unscored."
+                    ),
                     "All Codex runs shown used low reasoning effort.",
                 ]
             ),
@@ -498,7 +501,7 @@ def figure_spec(rows: list[dict], theme: str, trial_scores=False) -> dict:
                             (
                                 "Successful landing",
                                 "Failed landing",
-                                "Identical output, not a separate landing",
+                                "Same outcome, not a separate landing",
                             ),
                             p["outcomes"],
                             strict=True,

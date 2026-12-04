@@ -75,15 +75,15 @@ For Jev and Codex authentication, [see the setup guide](docs/controller-setup/RE
 
 ## Benchmark results — landing score and API cost
 
-![FlightBench: landing outcomes, best and average successful scores, API cost and latency (dark theme)](docs/benchmark/ten-trial-dark.svg#gh-dark-mode-only)
+![FlightBench: landing outcomes, best and average successful scores, API cost and latency (dark theme)](docs/benchmark/ten-trial-dark.png#gh-dark-mode-only)
 
-![FlightBench: landing outcomes, best and average successful scores, API cost and latency (light theme)](docs/benchmark/ten-trial-light.svg#gh-light-mode-only)
+![FlightBench: landing outcomes, best and average successful scores, API cost and latency (light theme)](docs/benchmark/ten-trial-light.png#gh-light-mode-only)
 
-Each group is ordered by best score, highest first. Models without a score follow, fastest mean latency first.
-The highest best and average scores in each group are highlighted.
-Realtime shows only models with at least one successful landing.
+> While **Realtime** means simulation time equals wall clock time, **Lockstep** means the simulation is paused for each step to let the model respond.
 
-> While **Realtime** means simulation time equals wall clock time, **Lockstep** means the simulation is paused for each step to let the model respond. Hence, simulation and wall time can differ in lockstep.
+Green means a successful landing, and red means a failed landing. Gray boxes are not failures: some models give the same responses when we send them the same inputs again. Lockstep applies those responses at the same points in simulated time, so the flight plays out the same way and we count it once.
+
+We ran all models in the Local group on Colab. See [how we set up the runtimes, controlled jobs through a tunnel, and saved the flight logs](docs/benchmark/colab-local-model-runs.md).
 
 ## Landing Score vs. Estimated API Cost
 
@@ -203,9 +203,7 @@ The following **mock response** shows the selected labels and the *per actuator*
 
 - **Controller design.** During the development process, I found it useful to use acceptance thresholds on the probabilities of the selected choices to foster robustness. As the simulation was very prone to lose the stability, I also needed to tune the sensitivity of the choices Jev returned. It was difficult to initialize a balanced delta value, which was used to increase or decrease each of the four actuators, according to Jev's decisions. These were the challenges until I introduced fixed choices of values, which had a textual correspondence, hence making it easier for Jev to work with the controller.
 
-- **Decision rate.** In terms of the practical concerns, besides the obvious trade-off between the request rate and the API-cost, it is important to note that there is an upper limit on the effective request rate, which was 2.4 calls per second during my evaluation. To increase this effective request rate of 2.4 Hz, you can consider decreasing the simulation speed. I managed to increase it up to 10 Hz, halving the simulation speed twice. Note that this is currently not supported in the UI.
-
-- **Why repeat flights differ.** The local decision models we tested and Microsoft Decision 1.1 made the same choices whenever they received the same input, resulting identical results in lockstep, but varying ones in realtime. In fact, in realtime, the plane keeps moving, so a reply arriving sooner or later can change when a command takes effect, what the model sees next, and how the flight unfolds. Jev and Codex sometimes made different choices for the same input even in lockstep, so their flights could vary without response timing affecting the simulation.
+- **Repetitive flights.** Some models give the same commands each time we send the same input. In lockstep, commands take effect at fixed points in simulated time, so identical commands from the same starting state produce identical flights. That is the reason there is only one green or red colored box, for some models in the chart at the lockstep section. In realtime, even the models that always give the same answer to the same input fly differently: as in the realtime we apply the controller's outputs to the aircraft as soon as they arrive, the aircraft's state changes continuously, and so do the next inputs to the controller. This makes the evaluation more realistic, but it also means that even if the model is deterministic, the flights will not be identical. This behavior is also why the API costs per flights vary between realtime and lockstep runs for the same models.
 
 ## Contributing
 

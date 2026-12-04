@@ -1,0 +1,17 @@
+{
+  "model": "h2oai/h2o-lightning-31b",
+  "source": "Colab campaign status captured before shutdown; raw episode files were not retained",
+  "latency_unit": "milliseconds",
+  "lockstep_runs": [
+    {"lat_ms": 973.2862408759124, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 42, "status": "landed", "success": true},
+    {"lat_ms": 970.0911386861313, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 101, "status": "landed", "success": true},
+    {"lat_ms": 969.192, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 202, "status": "landed", "success": true},
+    {"lat_ms": 965.3290583941606, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 303, "status": "landed", "success": true},
+    {"lat_ms": 972.2107372262774, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 404, "status": "landed", "success": true},
+    {"lat_ms": 982.0910218978103, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 505, "status": "landed", "success": true},
+    {"lat_ms": 970.3992262773722, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 606, "status": "landed", "success": true},
+    {"lat_ms": 966.5872408759124, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 707, "status": "landed", "success": true},
+    {"lat_ms": 965.2487299270073, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 808, "status": "landed", "success": true},
+    {"lat_ms": 964.4875255474452, "mode": "lockstep", "provider_responses": 137, "quality": 9.849, "replay_verified": true, "seed": 909, "status": "landed", "success": true}
+  ]
+}
