@@ -11,6 +11,9 @@ no tunnel hop in measured inference latency. Start with evidence from any existi
 campaign before spending more GPU time. Do not swap checkpoints, precision or
 backends silently.
 
+Use the [FlightBench benchmark skill](../flightbench-benchmarks/SKILL.md) for
+cohort rules, evidence interpretation, and README chart updates.
+
 ## Notebook and control
 
 - Copy the complete [Colab cell](../../../scripts/colab_bridge.py) into a notebook.
@@ -39,6 +42,10 @@ backends silently.
    versions. Separate the simulator and vendor Python environments. Prefetch
    weights on disk if useful, but load one GPU model at a time. Explicitly stop
    its server and check GPU memory is released before loading the next.
+   For gated weights, confirm model-file access at the pinned revision; accepting
+   the agreement and authenticating the download are separate. A local `hf` login
+   does not authenticate Colab. Use the notebook's `HF_TOKEN` secret, never a
+   token embedded in cells, stdout, or the export folder.
 2. Run the vendor's native categorical readout behind a loopback
    `/v1/systemone` adapter. Use
    [GlideController](../../../examples/controllers/glide.py) as the logging
@@ -47,15 +54,12 @@ backends silently.
    test real observations, returned action IDs and latency before scoring.
    For varied backend examples, see the
    [runtime manifests](../../../docs/local-model-runtime/README.md).
-3. Use `flightbench.benchmark.run_episode` with scoring V2, Easy, 2 Hz and 1×
-   for this leaderboard's local cohort, unless the user specifies a different
-   experiment. The default local cohort is one lockstep flight (seed 42,
-   `decision_schedule="fixed"`) and ten realtime flights
-   (42, 101, 202, 303, 404, 505, 606, 707, 808, 909,
-   `decision_schedule="continuous"`, `realtime_response_policy="apply-on-arrival"`).
-   These are repeats of the same calm-air setup, not different weather conditions.
-   Do not mix this realtime policy with hosted fixed-rate/discard-stale cohorts.
-   Equal scores alone do not establish determinism.
+3. Use `flightbench.benchmark.run_episode` and follow the cohort rules in the
+   benchmark skill: collapse verified lockstep repeats by physical outcome, not
+   reply equality. Run all ten realtime seeds regardless of lockstep results.
+   Set `decision_schedule="fixed"` for lockstep;
+   set `decision_schedule="continuous"` and
+   `realtime_response_policy="apply-on-arrival"` for local realtime.
 
 ## Evidence and resume
 
@@ -75,7 +79,4 @@ backends silently.
   a valid flight just to improve its score. A prior A100 runner may be available
   locally at `docs/evaluations/2026-11-25-a100-lockstep/local_a100.py`; it and its
   campaign journals are local artifacts, not clean-checkout prerequisites.
-- For README output, use the repo's trial visual exporter if present. Include
-  complete verified cohorts in the data; show a realtime row only if it landed
-  successfully. Best/average are success-only. Separate hardware time from
-  API fees, and do not infer publisher-hosted parity from Colab results.
+- Do not infer publisher-hosted parity from Colab results.
