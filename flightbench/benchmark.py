@@ -116,7 +116,7 @@ def run_episode(
     log_path: Path | None = None,
     record_dir: Path | None = None,
     run_id: str | None = None,
-    decision_schedule: str = "fixed",
+    decision_schedule: str | None = None,
 ) -> dict:
     """Run one deterministic episode without making any provider assumptions."""
     settings = RunSettings(
@@ -131,6 +131,7 @@ def run_episode(
         realtime_response_policy=realtime_response_policy,
         decision_schedule=decision_schedule,
     )
+    decision_schedule = settings.decision_schedule
     decision_ticks, decision_interval_s = decision_timing(decision_hz)
     if controller_name == "human":
         raise ValueError("human controller is available through the realtime WebSocket UI")
@@ -759,7 +760,11 @@ def main(argv: list[str] | None = None) -> None:
         "--reasoning-effort", choices=("low", "medium", "high", "xhigh", "max"), default="low"
     )
     parser.add_argument("--decision-hz", type=int, choices=(2, 5, 10), default=2)
-    parser.add_argument("--decision-schedule", choices=("fixed", "continuous"), default="fixed")
+    parser.add_argument(
+        "--decision-schedule",
+        choices=("fixed", "continuous"),
+        help="Override the default cadence (continuous in realtime, fixed in lockstep)",
+    )
     parser.add_argument("--time-scale", type=float, choices=(1.0, 0.5, 0.25), default=1.0)
     parser.add_argument(
         "--realtime-response-policy",
@@ -858,7 +863,11 @@ def evaluate(argv: list[str]) -> None:
     parser.add_argument("--seeds", default="42,101,202,303,404")
     parser.add_argument("--scenario", choices=("easy", "medium", "hard"), default="easy")
     parser.add_argument("--decision-hz", type=int, choices=(2, 5, 10), default=2)
-    parser.add_argument("--decision-schedule", choices=("fixed", "continuous"), default="fixed")
+    parser.add_argument(
+        "--decision-schedule",
+        choices=("fixed", "continuous"),
+        help="Override the default cadence (continuous in realtime, fixed in lockstep)",
+    )
     parser.add_argument("--time-scale", type=float, choices=(1.0, 0.5, 0.25), default=1.0)
     parser.add_argument(
         "--realtime-response-policy",

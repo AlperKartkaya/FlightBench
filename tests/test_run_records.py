@@ -127,6 +127,10 @@ def test_cli_log_is_exclusive_and_record_has_shared_identity(monkeypatch, tmp_pa
 
 def test_new_runs_default_to_apply_on_arrival():
     assert runs.RunSettings(mode="realtime").realtime_response_policy == "apply-on-arrival"
+    assert (
+        runs.RunSettings(mode="realtime", controller="systemone").decision_schedule == "continuous"
+    )
+    assert runs.RunSettings(mode="lockstep", controller="systemone").decision_schedule == "fixed"
     assert server.Session(None).realtime_response_policy == "apply-on-arrival"
 
 
@@ -657,7 +661,7 @@ def test_websocket_default_applies_delayed_response():
             self.done = False
             self.ticks = 0
             self.decision_interval_s = 0.001
-            self.decision_ticks = 1
+            self.decision_ticks = 60
 
         def advance(self, action, ticks=1):
             self.ticks += ticks
@@ -682,6 +686,7 @@ def test_websocket_default_applies_delayed_response():
             controller=SlowController(),
             observation={"time_s": 0.0, "controls": {}},
             mode="realtime",
+            controller_name="systemone",
         )
 
         async def ignore_state():
@@ -694,6 +699,7 @@ def test_websocket_default_applies_delayed_response():
     session = asyncio.run(run())
 
     assert session.decision_count >= 1
+    assert session.requests_started >= 2
     assert session.realtime_response_policy == "apply-on-arrival"
     assert session.stale_decisions == 0
     assert session.action.throttle == 0.7

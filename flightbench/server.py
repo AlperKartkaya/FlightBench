@@ -195,7 +195,7 @@ class Session:
     opponent: Session | None = None
     opponents: list[Session] = field(default_factory=list)
     opponent_id: str | None = None
-    decision_schedule: str = "fixed"
+    decision_schedule: str = "continuous"
     metrics_started: float = 0.0
     parent: Session | None = None
     start_gate: asyncio.Event | None = None
@@ -408,7 +408,6 @@ class Session:
                         "controller": controller,
                         "model": model,
                         "human_assistance": {"auto_center": False, "wing_leveler": False},
-                        "decision_schedule": "continuous" if controller == "jev" else "fixed",
                     },
                     race_member=True,
                 )
@@ -762,7 +761,6 @@ class Session:
                     controller
                     and (
                         self.decision_schedule == "continuous"
-                        and self.controller_name in {"jev", "codex"}
                         or ticks
                         % getattr(self.env, "decision_ticks", PHYSICS_HZ // self.decision_hz)
                         == 0

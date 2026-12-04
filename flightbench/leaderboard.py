@@ -403,6 +403,7 @@ def _validated_diagnostics(episode: Mapping) -> Mapping:
                 for decision in decisions
             )
             if config.get("mode") == "realtime"
+            and config.get("decision_schedule", "fixed") == "fixed"
             else 0
         ),
     }

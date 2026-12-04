@@ -234,7 +234,11 @@ def trial(group, seed, folder):
             "easy",
             "--decision-hz",
             "2",
-            *(["--realtime-response-policy", "discard-stale"] if group in GROUPS else []),
+            *(
+                ["--realtime-response-policy", "discard-stale"]
+                if mode == "lockstep" and group in GROUPS
+                else []
+            ),
             "--time-scale",
             "1.0",
             "--timeout",
@@ -412,7 +416,10 @@ def report(status):
         f"State: **{status['state']}**.",
         "",
         "Same ten seeds for every group: " + ", ".join(map(str, SEEDS)) + ".",
-        "V2 scoring; frozen action space; 2 Hz; 1x realtime; discard-stale; Codex low only.",
+        (
+            "V2 scoring; frozen action space; 2 Hz lockstep; 1x continuous realtime "
+            "with replies applied on arrival; Codex low only."
+        ),
         "Physical failures count. Infrastructure failures are retained, excluded, and flagged.",
         "No score-based retries. Highest score is over the completed cohort, not historical runs.",
         "",
@@ -475,7 +482,7 @@ def main():
         EVIDENCE = ROOT / "docs/evaluations" / campaign
         GROUPS = [SOL_62]
     elif args.decision_realtime:
-        campaign = f"2026-11-26-decision-realtime-{args.decision_realtime}"
+        campaign = f"decision-realtime-continuous-{args.decision_realtime}"
         cohort_flag = ["--decision-realtime", args.decision_realtime]
         DATA = ROOT / "leaderboard/campaigns" / campaign
         EVIDENCE = ROOT / "docs/evaluations" / campaign

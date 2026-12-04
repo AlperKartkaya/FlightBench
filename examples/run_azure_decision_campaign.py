@@ -104,7 +104,8 @@ def verify(folder, seed, identity):
     assert config["controller_metadata"]["adapter_sha256"] == sha(ADAPTER)
     assert config["time_scale"] == 1.0
     if MODE == "realtime":
-        assert config["realtime_response_policy"] == "discard-stale"
+        assert config["decision_schedule"] == "continuous"
+        assert config["realtime_response_policy"] == "apply-on-arrival"
     assert episode["diagnostics"]["api_errors"] == 0
     assert episode["outcome"]["status"] in {
         "landed",
@@ -191,9 +192,9 @@ def main(mode="lockstep"):
     global MODE, WORK, DATA, EVIDENCE
     MODE = mode
     if mode == "realtime":
-        WORK = ROOT / "scratch/decision-1-realtime-2026-11-11"
-        DATA = ROOT / "leaderboard/campaigns/2026-11-11-microsoft-decision-1-realtime"
-        EVIDENCE = ROOT / "docs/local-model-runtime/decision-1-realtime-2026-11-11"
+        WORK = ROOT / "scratch/decision-1-realtime-continuous"
+        DATA = ROOT / "leaderboard/campaigns/microsoft-decision-1-realtime-continuous"
+        EVIDENCE = ROOT / "docs/local-model-runtime/decision-1-realtime-continuous"
     WORK.mkdir(parents=True, exist_ok=True)
     EVIDENCE.mkdir(parents=True, exist_ok=True)
     with (WORK / "runner.lock").open("w") as lock:
@@ -251,8 +252,11 @@ def main(mode="lockstep"):
                         MODEL,
                         "--modes",
                         MODE,
-                        "--realtime-response-policy",
-                        "discard-stale",
+                        *(
+                            ["--realtime-response-policy", "discard-stale"]
+                            if MODE == "lockstep"
+                            else []
+                        ),
                         "--seeds",
                         str(seed),
                         "--scenario",

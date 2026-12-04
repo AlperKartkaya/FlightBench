@@ -125,6 +125,22 @@ def test_build_submission_copies_complete_evidence_and_calculates_metrics(tmp_pa
     assert all((output.parent / artifact.path).is_file() for artifact in validated.artifacts)
 
 
+def test_continuous_realtime_submission_has_no_fixed_deadline(tmp_path):
+    record = episode("continuous", "realtime", 42, 0)
+    record["config"].update(
+        decision_schedule="continuous", realtime_response_policy="apply-on-arrival"
+    )
+    # The 600 ms decision exceeds the nominal 2 Hz interval, not a deadline.
+    record["diagnostics"]["late_decisions"] = 0
+    output = tmp_path / "entry" / "submission.json"
+
+    payload = build_submission([record], METADATA, write_records(tmp_path, [record]), output)
+    result = validate_submission(payload, output.parent).results["realtime"]
+
+    assert result.max_latency_ms == 600
+    assert result.deadline_misses == 0
+
+
 def test_build_submission_compares_json_normalized_episode_to_evidence(tmp_path):
     record = episode("tuple-run", "lockstep", 42, 49)
     record["final_state"]["position"] = (1.0, 2.0, 3.0)

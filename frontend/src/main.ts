@@ -2450,7 +2450,6 @@ byId("start").addEventListener("click", () => {
     scenario: scenarioSelect.value,
     controller: controllerSelect.value,
     mode: ["jev", "codex"].includes(controllerSelect.value) ? byId<HTMLSelectElement>("timingMode").value : "realtime",
-    decision_schedule: ["jev", "codex"].includes(controllerSelect.value) ? "continuous" : "fixed",
     seed: scenarioSelect.value === "easy" ? 42 : Number(seedInput.value),
     decision_hz: 2,
     time_scale: 1,

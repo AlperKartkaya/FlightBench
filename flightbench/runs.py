@@ -48,6 +48,14 @@ class RunSettings(BaseModel):
     realtime_response_policy: Literal["discard-stale", "apply-on-arrival"] = "apply-on-arrival"
     human_assistance: HumanAssistance = Field(default_factory=HumanAssistance)
 
+    @model_validator(mode="before")
+    @classmethod
+    def default_decision_schedule(cls, data):
+        if isinstance(data, dict) and data.get("decision_schedule") is None:
+            schedule = "continuous" if data.get("mode") == "realtime" else "fixed"
+            return {**data, "decision_schedule": schedule}
+        return data
+
     @model_validator(mode="after")
     def realtime_codex_effort(self):
         if (

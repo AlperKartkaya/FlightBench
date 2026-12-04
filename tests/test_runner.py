@@ -96,10 +96,11 @@ def test_realtime_holds_previous_action_during_inference():
 
 
 @pytest.mark.parametrize(
-    "schedule, expected_requests", [("fixed", 1), ("continuous", DECISION_TICKS)]
+    "schedule, effective_schedule, expected_requests",
+    [(None, "continuous", DECISION_TICKS), ("fixed", "fixed", 1)],
 )
 def test_continuous_realtime_requests_again_without_waiting_for_fixed_tick(
-    monkeypatch, schedule, expected_requests
+    monkeypatch, schedule, effective_schedule, expected_requests
 ):
     from concurrent.futures import Future
 
@@ -115,9 +116,11 @@ def test_continuous_realtime_requests_again_without_waiting_for_fixed_tick(
     monkeypatch.setattr(benchmark, "ThreadPoolExecutor", lambda **kw: ImmediateExecutor())
     monkeypatch.setattr(benchmark, "sleep", lambda _seconds: None)
     record = benchmark.run_episode("mock", 1, mode="realtime", decision_schedule=schedule)
-    assert record["config"]["decision_schedule"] == schedule
+    assert record["config"]["decision_schedule"] == effective_schedule
     assert record["diagnostics"]["requests_started"] == expected_requests
-    assert record["diagnostics"]["decision_count"] == expected_requests - (schedule == "continuous")
+    assert record["diagnostics"]["decision_count"] == (
+        expected_requests - (effective_schedule == "continuous")
+    )
     assert record["diagnostics"]["stale_decisions"] == 0
 
 
