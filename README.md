@@ -83,13 +83,17 @@ For Jev and Codex authentication, [see the setup guide](docs/controller-setup/RE
 
 Green means a successful landing, and red means a failed landing. Gray boxes are not failures: some models give the same responses when we send them the same inputs again. Lockstep applies those responses at the same points in simulated time, so the flight plays out the same way and we count it once.
 
-We ran all models in the Local group on Colab. See [how we set up the runtimes, controlled jobs through a tunnel, and saved the flight logs](docs/benchmark/colab-local-model-runs.md).
+We ran all models in the Local group on Colab. Their [API-equivalent costs](docs/benchmark/README.md#local-model-api-equivalent-costs) apply host rates to recorded flight tokens; they are not Colab charges. See [how we ran the flights on Colab and saved the logs](docs/benchmark/colab-local-model-runs.md).
 
-## Landing Score vs. Estimated API Cost
+## Landing performance comparison in 3D
 
-This historical cost comparison uses earlier best-run results, not the ten-flight cohorts above.
+[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime.png#gh-dark-mode-only)](docs/benchmark/landing-space-realtime.png)
+[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime-light.png#gh-light-mode-only)](docs/benchmark/landing-space-realtime-light.png)
 
-[![Landing score versus API-equivalent cost](docs/evaluations/2026-10-22-scoring-v2/landing-score-vs-api-cost.png)](docs/evaluations/2026-10-22-scoring-v2/landing-score-vs-api-cost.png)
+[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep.png#gh-dark-mode-only)](docs/benchmark/landing-space-lockstep.png)
+[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep-light.png#gh-light-mode-only)](docs/benchmark/landing-space-lockstep-light.png)
+
+See the [Lockstep score distribution before and after scaling](docs/benchmark/README.md#lockstep-weighted-score-distribution).
 
 ## Landing score calculation
 

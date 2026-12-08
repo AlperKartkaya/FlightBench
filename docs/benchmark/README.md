@@ -122,6 +122,14 @@ d1.2's first two flights differed; it landed 8 of 10 in the full cohort.
 Cost uses the charges recorded in the API responses. The d1.3-ultra lockstep
 cohort remains the OpenRouter one above.
 
+The `2026-12-07-subq-snap-1.3` import adds 12 replay-verified flights with the
+[pinned Snap 1.3 release](https://docs.subq.ai/using-the-api/release-notes/#subq-snap-13).
+Both Lockstep flights (seeds 42 and 101) landed at 74.36 with the same touchdown
+and final state, so the chart counts them once. Continuous Realtime landed
+2/10 (best 63.88, successful-flight average 59.30). Snap 1.2 remains separate.
+The API-equivalent cost uses the published launch rate of $0.04 per million
+text input tokens, including any logged final reply after the flight ends.
+
 The `2026-12-03-colab-local-models` import uses one Lockstep reference flight per
 model. [H2O Lightning 31B](colab-h2o-lockstep-status.json) landed 10/10 with the
 same 9.849 score, touchdown and final state, despite a few differing choices.
@@ -141,8 +149,79 @@ The original Codex rows retain their historical cost and latency values.
 GPT‑6.2 Sol uses the best-scoring flight (seed 101) for cost and latency. Cost uses the
 recorded provider token usage and [OpenAI Standard short-context rates](https://developers.openai.com/api/docs/models/gpt-6.2-sol),
 not actual Codex billing. Local models show average per-flight latency relative to the
-same mode's historical Jev 1.14 time, without assuming a comparable API price.
-The separate historical cost chart is unchanged.
+same mode's historical Jev 1.14 time and show an API-equivalent cost where the logs
+and a published hosted rate support it.
+The 3D plots include models with at least one successful landing. Local models
+without a verified API cost are marked with an asterisk and placed at the
+same-mode Jev 1.14 cost, for positioning only. Their upper table cells remain
+blank. The raw weighted score is the best successful landing score
+multiplied by the counted landing rate; repeated Lockstep outcomes count once.
+Realtime uses this score directly. Lockstep applies the scaling described below.
+The vertical latency scale is logarithmic in both charts; Lockstep also uses a
+logarithmic cost scale. Higher weighted scores use darker provider shades in
+dark mode and lighter shades in light mode. The [historical cost chart](../evaluations/2026-10-22-scoring-v2/landing-score-vs-api-cost.png)
+remains available separately.
+
+### Lockstep weighted score distribution
+
+Lockstep keeps the existing baseline: standardize each plotted model's raw weighted
+score using the plotted models' mean and population standard deviation, then
+apply a sigmoid with slope parameter 1. In that same standardized coordinate
+system, fit a [Gaussian KDE](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.gaussian_kde.html) to all counted Lockstep flight scores, including
+failures at zero and counting verified repeated outcomes once. For a model's
+standardized score `z`, integrate the kernels to get `F(z)` and blend with its
+baseline sigmoid `S(z)`. The final score is
+`1 + 98 × ((1 − α) × S(z) + α × F(z))`. This keeps scores in **1–99** without
+clipping, rank transforms, or changing the score order. If the plotted raw
+scores are all equal, they stay tied at 50.
+
+The defaults are **α = 0.8** and a Gaussian bandwidth of **0.1 z-score units**.
+The current KDE uses 130 counted flights, including 53 failures. Of the 17
+plotted models, the six models originally between 60 and 70 went
+from spanning **8.47** points to **15.29** (+80%). The busiest fixed 10-point
+bin dropped from **6** models to **5**. The busiest sliding 10-point window
+dropped from **7** to **6**, and the number of adjacent gaps smaller than
+one point dropped from **7** to **5**.
+
+The chart compares **Unscaled** (Best Score × Success Rate), **Sigmoid only**,
+and **Hybrid KDE–CDF** for the same models on one 0–100 axis.
+
+![Lockstep weighted score density: unscaled, sigmoid, and hybrid (dark)](landing-space-lockstep-distribution.png#gh-dark-mode-only)
+![Lockstep weighted score density: unscaled, sigmoid, and hybrid (light)](landing-space-lockstep-distribution-light.png#gh-light-mode-only)
+
+### Local model API-equivalent costs
+
+The [usage snapshot](landing-space-local-usage.csv) records auditable token totals
+from provider journals, linked to each scored flight by its episode hash. It
+includes the final drained Realtime response when logged. Each estimate applies
+the listed hosted rate to recorded input and output tokens and averages across
+the full cohort, including failed landings. These are not hosted charges or
+GPU costs. Hosted deployment and token metering may differ from the local run.
+
+| Model | Hosted rate source | Mode | Estimated USD / flight | Compared with Jev 1.14 | Landed |
+| --- | --- | --- | ---: | ---: | ---: |
+| Groundhog 1 | [OpenRouter](https://openrouter.ai/baseten/groundhog-1) | Lockstep | $0.01320431 | 0.8956× | 1/1 |
+| Groundhog 1 | OpenRouter | Realtime | $0.00530940 | 0.1788× | 0/10 |
+| Bison 1 | [OpenRouter](https://openrouter.ai/baseten/bison-1) | Lockstep | $0.03173130 | 2.1522× | 0/1 |
+| Bison 1 | OpenRouter | Realtime | $0.00806401 | 0.2716× | 0/10 |
+| GLiDE v1.2 | [Fastino launch rate](https://x.com/fastinoAI/status/2113308639566164012) | Lockstep | $0.02239488 | 1.5190× | 0/1 |
+| GLiDE v1.2 | Fastino launch rate | Realtime | $0.00543102 | 0.1829× | 0/10 |
+| Perplexity Decider v1.3 27B | [Vercel AI Gateway](https://vercel.com/ai-gateway/models/perplexity/pplx-decider-v1.3) | Lockstep | $0.01123024 | 0.7617× | 0/1 |
+| Perplexity Decider v1.3 27B | Vercel AI Gateway | Realtime | $0.00158946 | 0.0535× | 0/10 |
+| H2O Lightning 31B | [H2O direct API](https://h2olightning.com/openapi.json) | Realtime | $0.00203147 | 0.0684× | 0/10 |
+
+The Jev 1.14 references are $0.01474350 per Lockstep flight and $0.02968646 per
+Realtime flight. Rates were checked on December 7, 2026. Fastino's current
+catalog lists a versionless GLiDE endpoint; the estimate uses the published
+v1.2 launch rate, not a claim about which weights the current endpoint serves.
+
+H2O's Lockstep token logs were not retained, so its cost is unreported. No
+public per-token rate was verified for Kudhab, Strands Decider v2 31B,
+KnowLine-31B Gen2, Karpo Decision 31B or T-Decision 1 27B. The
+[Decision Models d3-turbo endpoint](https://decisionmodels.io/models) has
+limited availability and allows three questions per request, versus four in
+the flight logs; its [historical rate](https://decisionmodels.io/evidence/launch-prices-2026-10-11.json)
+is not used for a per-flight comparison.
 
 Decision API costs are the arithmetic mean of the recorded per-flight costs, including
 failed landings. The exporter prices successful responses from the provider
@@ -164,7 +243,14 @@ Rebuild the SVG and PNG for both themes from the CSV:
 uv run --no-sync --with vl-convert-python==1.9.0 python -m examples.build_trial_visuals
 ```
 
+Rebuild both themes of the 3D charts and the Lockstep distribution comparison
+with `rsvg-convert` installed. The flags below are optional and show the defaults:
+
+```sh
+python -m examples.landing_space.build --alpha 0.8 --bandwidth 0.1
+```
+
 On the machine with the original logs, add `--refresh-local` to re-export the CSV
-after checking the manifests and replay outputs. The audited December 3 and 4 imports
+after checking the manifests and replay outputs. The audited December 3, 4 and 7 imports
 are preserved on refresh. The Sol 6.2 campaign is included
 only after all ten runs pass its audit.
