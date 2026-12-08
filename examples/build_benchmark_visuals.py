@@ -182,7 +182,7 @@ def display_rows(rows: list[dict], show_effort=True) -> list[dict]:
             cost_ratio = (
                 row["cost_ratio"] if cost is not None else row.get("cost_ratio_lower_bound")
             )
-            precision = 4 if row["family"] in ("Jev", "Decision API") else 3
+            precision = 4 if row["family"] in ("Jev", "Decision API", "Local") else 3
             label = row["model"] + (f" · {row['effort']}" if show_effort and row["effort"] else "")
             displayed.append(
                 dict(
@@ -488,6 +488,7 @@ def figure_spec(rows: list[dict], theme: str, trial_scores=False) -> dict:
                         "or by mean latency if unscored."
                     ),
                     "All Codex runs shown used low reasoning effort.",
+                    "Local costs are hosted-rate estimates based on recorded flight tokens.",
                 ]
             ),
             {

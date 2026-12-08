@@ -42,6 +42,7 @@ DECISION_RATES = {
 AUDITED_DECISION_CAMPAIGN = "2026-12-03-decision-apis"
 CONTINUOUS_DECISION_CAMPAIGN = "2026-12-04-decision-realtime-continuous"
 LIQUID_LOCKSTEP_CAMPAIGN = "2026-12-04-liquid-direct-lockstep"
+SNAP_13_CAMPAIGN = "2026-12-07-subq-snap-1.3"
 COLAB_CAMPAIGN = "2026-12-03-colab-local-models"
 H2O_MODEL = "h2oai/h2o-lightning-31b"
 # Number of replay-verified identical request, answer and action sequences.
@@ -55,6 +56,7 @@ AUDITED_LOCKSTEP_REPEATS = {
 LOCKSTEP_REPEATS_BY_CAMPAIGN = {
     AUDITED_DECISION_CAMPAIGN: AUDITED_LOCKSTEP_REPEATS,
     LIQUID_LOCKSTEP_CAMPAIGN: {"d1-ultra": 2, "d1.2-ultra": 2},
+    SNAP_13_CAMPAIGN: {"subq-snap-1.3": 2},
 }
 SCORED_STATUSES = {
     "landed",
@@ -79,6 +81,7 @@ MODELS = {
     "gpt-6-luna": ("Decision API", "Luna Decision API", ""),
     "gemini-decision-1": ("Decision API", "Gemini Decision 1", ""),
     "subq-snap-1.2": ("Decision API", "SubQ Snap 1.2", ""),
+    "subq-snap-1.3": ("Decision API", "SubQ Snap 1.3", ""),
     "drex-max-v1.2": ("Decision API", "Drex Max v1.2", ""),
     "liquid/d1.3-ultra": ("Decision API", "Liquid d1.3-ultra", ""),
     "d1-ultra": ("Decision API", "Liquid d1-ultra", ""),
@@ -138,7 +141,22 @@ FIELDS = (
 )
 
 
+def local_flight_costs():
+    """Price frozen token totals, keyed by the flight's recorded ID and episode hash."""
+    with (OUTPUT / "landing-space-local-usage.csv").open(newline="") as f:
+        return {
+            (row["run_id"], row["episode_sha256"]): (
+                int(row["input_tokens"]) * float(row["input_usd_per_million"])
+                + int(row["output_tokens"]) * float(row["output_usd_per_million"])
+            )
+            / 1_000_000
+            for row in csv.DictReader(f)
+            if row["rate_source"]
+        }
+
+
 def summarize(trials):
+    local_prices = local_flight_costs()
     groups = defaultdict(dict)
     run_ids = set()
     for row in trials:
@@ -176,6 +194,8 @@ def summarize(trials):
             model.startswith("jev-") or model == SOL_MODEL or MODELS[model][0] == "Decision API"
         )
         cost = float(row["api_cost_usd"]) if priced else None
+        if MODELS[model][0] == "Local":
+            cost = local_prices.get((row["run_id"], row["episode_sha256"]))
         if cost is not None and (
             not isfinite(cost) or cost < 0 or (cost == 0 and not model.endswith(":free"))
         ):
@@ -213,7 +233,7 @@ def summarize(trials):
             seed = max(runs, key=lambda s: (runs[s][0] if runs[s][0] is not None else -1, -s))
             _, latency, cost = runs[seed]
             stats.update(api_cost_usd=cost, mean_latency_s=latency / 1000)
-        elif runs[expected[0]][2] is not None:
+        elif all(cost is not None for _, _, cost in runs.values()):
             stats["api_cost_usd"] = mean(cost for _, _, cost in runs.values())
     return results
 
@@ -483,6 +503,7 @@ def refresh_local():
                     AUDITED_DECISION_CAMPAIGN,
                     CONTINUOUS_DECISION_CAMPAIGN,
                     LIQUID_LOCKSTEP_CAMPAIGN,
+                    SNAP_13_CAMPAIGN,
                     COLAB_CAMPAIGN,
                 )
             )

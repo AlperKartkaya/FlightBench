@@ -23,6 +23,7 @@ from examples.build_trial_visuals import (
     MS_11_REALTIME,
     OUTPUT,
     ROOT,
+    SNAP_13_CAMPAIGN,
     SOL_MODEL,
     SOURCE,
     THEMES,
@@ -60,6 +61,8 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
     liquid_lockstep = {
         (t["mode"], t["model"]) for t in trials if t["campaign"] == LIQUID_LOCKSTEP_CAMPAIGN
     }
+    snap_13 = {(t["mode"], t["model"]) for t in trials if t["campaign"] == SNAP_13_CAMPAIGN}
+    assert snap_13 == {(mode, "subq-snap-1.3") for mode in ("lockstep", "realtime")}
     assert new_cohorts == {("lockstep", model) for model in AUDITED_LOCKSTEP_REPEATS} | {
         ("realtime", "drex-max-v1.2"),
         ("realtime", "antdigital/lingdt-decision-fast-1.0:free"),
@@ -73,6 +76,7 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
             | continuous_cohorts
             | colab_cohorts
             | liquid_lockstep
+            | snap_13
         )
     )
     assert all(
@@ -89,7 +93,7 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
         + len(decision_cohorts)
         + sum(
             mode == "realtime"
-            for mode, _ in a100_cohorts | new_cohorts | continuous_cohorts | colab_cohorts
+            for mode, _ in a100_cohorts | new_cohorts | continuous_cohorts | colab_cohorts | snap_13
         )
     )
     assert results["realtime", "jev-1.13.0"] | {"mean_latency_s": None} == {
@@ -180,6 +184,7 @@ def test_imported_trials_survive_refresh(tmp_path, monkeypatch, trials):
             AUDITED_DECISION_CAMPAIGN,
             CONTINUOUS_DECISION_CAMPAIGN,
             LIQUID_LOCKSTEP_CAMPAIGN,
+            SNAP_13_CAMPAIGN,
             COLAB_CAMPAIGN,
         )
     ]
@@ -300,9 +305,10 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
         assert labels.count("MODEL") == 2
         assert "MODEL / REASONING EFFORT" not in labels
         assert not any((label or "").startswith("LANDING SCORE / 100") for label in labels)
-        assert labels[-6:-1] == [
+        assert labels[-7:-1] == [
             "Models are ranked by success rate and best score, or by mean latency if unscored.",
             "All Codex runs shown used low reasoning effort.",
+            "Local costs are hosted-rate estimates based on recorded flight tokens.",
             "Successful landing",
             "Failed landing",
             "Same outcome, not a separate landing",
@@ -338,6 +344,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             "Liquid d1.2",
             "Liquid d1.2-ultra",
             "Liquid d1-ultra",
+            "SubQ Snap 1.3",
             "Liquid d1.3-ultra",
             "Drex Max v1.2",
             "Perplexity Decider v1.3",
@@ -349,6 +356,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             "GPT-6.1 Terra",
             "GPT-6 Astra",
             *[label for model, label in local if ("lockstep", model) in results],
+            "SubQ Snap 1.3",
             "Liquid d1.2",
             "Liquid d1.2-ultra",
             "Liquid d1.3-ultra",
@@ -440,7 +448,7 @@ def test_highlights_are_independent_per_family_and_mode(trials):
             ("lockstep", "Jev 1.14"),
             ("lockstep", codex),
             ("lockstep", "Strands Decider v2 31B"),
-            ("lockstep", "Liquid d1.2" if column == "trial_highest" else "Liquid d1.2-ultra"),
+            ("lockstep", "SubQ Snap 1.3"),
         ]
 
 
@@ -530,8 +538,45 @@ def test_local_latency_comparison_does_not_require_api_cost(trials):
     rows = [r for r in display_rows(merge_rows(historical, results)) if r["family"] == "Local"]
     assert {r["mode"] for r in rows} == {"lockstep", "realtime"}
     for row in rows:
-        assert row["cost_comparison"] == "—"
         assert row["latency_comparison"] == f"{row['mean_latency_s'] / reference[row['mode']]:.1f}×"
+    h2o = next(row for row in rows if row["model"] == "H2O Lightning 31B")
+    assert (h2o["cost_text"], h2o["cost_comparison"]) == ("—", "—")
+
+
+def test_local_costs_use_logged_tokens_and_mode_specific_jev_reference(trials):
+    results = summarize(trials)
+    rows = merge_rows(load_rows(HISTORICAL_OUTPUT / "results.json"), results)
+    local_lockstep = {
+        row["model"]: row
+        for row in display_rows(rows)
+        if row["family"] == "Local" and row["mode"] == "lockstep"
+    }
+    for name, expected, text, ratio in (
+        ("Groundhog 1", 0.01320431, "$0.0132", "0.9×"),
+        ("Bison 1", 0.03173130, "$0.0317", "2.2×"),
+        ("GLiDE v1.2", 0.02239488, "$0.0224", "1.5×"),
+        ("Decider v1.3 27B", 0.01123024, "$0.0112", "0.8×"),
+    ):
+        row = local_lockstep[name]
+        assert row["api_cost_usd"] == pytest.approx(expected)
+        assert row["cost_ratio"] == pytest.approx(
+            expected / results["lockstep", "jev-1.14.0"]["api_cost_usd"]
+        )
+        assert (row["cost_text"], row["cost_comparison"]) == (text, ratio)
+    assert results["realtime", "h2oai/h2o-lightning-31b"]["api_cost_usd"] == pytest.approx(
+        0.0020314695
+    )
+    assert "api_cost_usd" not in results["lockstep", "h2oai/h2o-lightning-31b"]
+
+
+def test_local_cost_requires_token_evidence_for_every_counted_flight(trials):
+    edited = [
+        row | {"episode_sha256": "sha256:" + "0" * 64}
+        if (row["mode"], row["model"], int(row["seed"])) == ("realtime", "bison-1", 101)
+        else row
+        for row in trials
+    ]
+    assert "api_cost_usd" not in summarize(edited)["realtime", "bison-1"]
 
 
 def test_decision_rows_use_mean_logged_cost(trials):
@@ -547,6 +592,7 @@ def test_decision_rows_use_mean_logged_cost(trials):
         "Luna Decision API": ("0.275 s", "$0.0137", "0.9×"),
         "Microsoft Decision 1": ("0.895 s", "$0.0116", "0.8×"),
         "SubQ Snap 1.2": ("0.318 s", "$0.0110", "0.7×"),
+        "SubQ Snap 1.3": ("0.342 s", "$0.0124", "0.8×"),
         "Drex Max v1.2": ("0.574 s", "$0.0087", "0.6×"),
         "Liquid d1-ultra": ("0.299 s", "$0.0121", "0.8×"),
         "Liquid d1.2": ("0.265 s", "$0.0058", "0.4×"),
@@ -562,6 +608,7 @@ def test_decision_rows_use_mean_logged_cost(trials):
             "Luna Decision API": 0.0137289,
             "Microsoft Decision 1": 0.0116339706,
             "SubQ Snap 1.2": 0.01098544,
+            "SubQ Snap 1.3": 0.01241492,
             "Drex Max v1.2": 0.00871905,
             "Liquid d1-ultra": 0.012068658,
             "Liquid d1.2": 0.00583059,
@@ -597,10 +644,22 @@ def test_realtime_decision_cost_comparisons_use_realtime_jev_reference(trials):
         "Liquid d1.2": ("$0.0111", "0.4×", "1.2×"),
         "Liquid d1.3-ultra": ("$0.0155", "0.5×", "1.8×"),
         "SubQ Snap 1.2": ("$0.0196", "0.7×", "1.5×"),
+        "SubQ Snap 1.3": ("$0.0160", "0.5×", "1.8×"),
         "Liquid d1.2-ultra": ("$0.0218", "0.7×", "1.3×"),
         "Drex Max v1.2": ("$0.0062", "0.2×", "2.3×"),
         "Perplexity Decider v1.3": ("$0.0000", "0.0×", "2.0×"),
     }
+
+
+def test_snap_13_counts_two_lockstep_replays_once_but_all_ten_realtime_flights(trials):
+    rows = merge_rows(load_rows(HISTORICAL_OUTPUT / "results.json"), summarize(trials))
+    snap = {r["mode"]: r for r in rows if r["model"] == "SubQ Snap 1.3"}
+    lockstep, realtime = snap["lockstep"], snap["realtime"]
+    assert [s["kind"] for s in lockstep["segments"]] == ["repeat"] * 9 + ["success"]
+    assert lockstep["success_rate"] is None
+    assert (lockstep["trial_best"], lockstep["trial_average"]) == ("74.36", "74.36")
+    assert [s["kind"] for s in realtime["segments"]] == ["success"] * 2 + ["fail"] * 8
+    assert (realtime["trial_best"], realtime["trial_average"]) == ("63.88", "59.30")
 
 
 def test_continuous_realtime_import_has_only_selected_cohorts(trials):
