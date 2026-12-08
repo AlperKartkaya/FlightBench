@@ -164,7 +164,8 @@ def test_provider_shades_and_readme_panels_match_rendered_cohorts():
                 assert svg.count(f">{i + 1:02}</text>") == 2
                 assert f'filter="url(#paint-{i})"><use href="#airframe"/>' in svg
             assert asset.with_suffix(".png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-            assert f"{asset.name}.png#gh-{theme}-mode-only" in readme
+            url = f"docs/benchmark/{asset.name}.png#gh-{theme}-mode-only"
+            assert f"({url})]({url})" in readme
 
 
 def test_local_models_keep_logged_cost_or_use_same_mode_jev_for_plotting():

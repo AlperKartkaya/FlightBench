@@ -92,7 +92,7 @@ def render(rows, mode, colors, theme):
             f'<text x="{x:.2f}" y="{y:.2f}" fill="{color}" font-family="Helvetica Neue,Arial,sans-serif" font-size="{size}" {attr}>{escape(str(value))}</text>'
         )
 
-    text(50, 56, label, 38, 'font-weight="650"')
+    text(50, 55, label, 28, 'font-weight="650"')
     text(1150, 55, "FlightBench", 20, 'text-anchor="end"', muted)
     line((50, 77), (1150, 77), grid)
 

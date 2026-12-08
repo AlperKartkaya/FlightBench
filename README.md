@@ -87,11 +87,15 @@ We ran all models in the Local group on Colab. Their [API-equivalent costs](docs
 
 ## Landing performance comparison in 3D
 
-[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime.png#gh-dark-mode-only)](docs/benchmark/landing-space-realtime.png)
-[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime-light.png#gh-light-mode-only)](docs/benchmark/landing-space-realtime-light.png)
+Each aircraft represents a model with at least one successful landing in that mode. Farther right means a higher weighted landing score, higher altitude means faster decisions, and closer to the front means lower estimated API cost per flight.
 
-[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep.png#gh-dark-mode-only)](docs/benchmark/landing-space-lockstep.png)
-[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep-light.png#gh-light-mode-only)](docs/benchmark/landing-space-lockstep-light.png)
+[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime.png#gh-dark-mode-only)](docs/benchmark/landing-space-realtime.png#gh-dark-mode-only)
+[![Realtime 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-realtime-light.png#gh-light-mode-only)](docs/benchmark/landing-space-realtime-light.png#gh-light-mode-only)
+
+In Lockstep, the simulation waits for each decision before advancing. The chart rescales weighted scores to spread out closely grouped results without changing their order.
+
+[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep.png#gh-dark-mode-only)](docs/benchmark/landing-space-lockstep.png#gh-dark-mode-only)
+[![Lockstep 3D chart: weighted landing score, estimated API cost per flight, and decision latency](docs/benchmark/landing-space-lockstep-light.png#gh-light-mode-only)](docs/benchmark/landing-space-lockstep-light.png#gh-light-mode-only)
 
 See the [Lockstep score distribution before and after scaling](docs/benchmark/README.md#lockstep-weighted-score-distribution).
 
