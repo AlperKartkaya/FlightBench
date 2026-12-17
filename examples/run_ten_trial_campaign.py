@@ -363,6 +363,9 @@ def verify_episode(record, folder, group, seed, identity):
         assert all(r.get("status") == 200 for r in raw)
     decisions = record["decisions"]
     assert len(states) == record["diagnostics"]["requests_started"]
+    if cfg["model"] == "gemini-decision-2":
+        assert all(r["request"]["model"] == cfg["model"] for r in raw)
+        verify_decision_responses(raw, states, decisions, cfg["model"])
     if cfg["mode"] == "realtime":
         realtime_inputs(record, [{"state": state} for state in states])
         if group in DECISION_REALTIME.values():
@@ -394,6 +397,15 @@ def verify_episode(record, folder, group, seed, identity):
         "replay_verified": True,
         "folder": str(folder.relative_to(ROOT)),
     }
+
+
+def same_flight(rows):
+    def physical_result(row):
+        with gzip.open(ROOT / row["folder"] / (row["run_id"] + ".json.gz")) as f:
+            run = json.load(f)
+        return run["outcome"], run["final_state"]["observation"]
+
+    return physical_result(rows[0]) == physical_result(rows[1])
 
 
 def summarize(groups):
@@ -459,6 +471,8 @@ def main():
     cohort = parser.add_mutually_exclusive_group()
     cohort.add_argument("--microsoft-decision-1-1", action="store_true")
     cohort.add_argument("--sol-6-2", action="store_true")
+    cohort.add_argument("--gemini-2", action="store_true")
+    cohort.add_argument("--jev-116", action="store_true")
     cohort.add_argument("--decision-realtime", choices=DECISION_REALTIME)
     args = parser.parse_args()
     cohort_flag = []
@@ -474,6 +488,28 @@ def main():
                 "Microsoft-Decision-1.1",
                 "lockstep",
             )
+        ]
+    elif args.gemini_2:
+        campaign = "2026-12-17-gemini-decision-2"
+        cohort_flag = ["--gemini-2"]
+        DATA = ROOT / "leaderboard/campaigns" / campaign
+        EVIDENCE = ROOT / "docs/evaluations" / campaign
+        GROUPS = [
+            (
+                f"gemini-decision-2-{mode}",
+                "examples.controllers.decision_apis:GeminiDecision2Controller",
+                "gemini-decision-2",
+                mode,
+            )
+            for mode in ("lockstep", "realtime")
+        ]
+    elif args.jev_116:
+        campaign = "2026-12-17-jev-1.16-easy"
+        cohort_flag = ["--jev-116"]
+        DATA = ROOT / "leaderboard/campaigns" / campaign
+        EVIDENCE = ROOT / "docs/evaluations" / campaign
+        GROUPS = [
+            (f"jev-1.16-{mode}", "jev", "jev-1.16.0", mode) for mode in ("lockstep", "realtime")
         ]
     elif args.sol_6_2:
         campaign = "2026-11-24-gpt-6.2-sol-easy"
@@ -557,6 +593,10 @@ def main():
         try:
             for index, group in enumerate(GROUPS):
                 for seed in SEEDS:
+                    runs = status["groups"][group[0]]
+                    if args.gemini_2 and index == 0 and len(runs) == 2 and same_flight(runs):
+                        status["planned_runs"] = 12
+                        break
                     if any(row["seed"] == seed for row in status["groups"][group[0]]):
                         continue
                     assert source_identity()["source_hash"] == identity["source_hash"]
@@ -619,7 +659,9 @@ def main():
                     print(json.dumps({"group": group[0], **row}), flush=True)
                     report(status)
             status["state"] = (
-                "complete" if all(len(r) == 10 for r in status["groups"].values()) else "incomplete"
+                "complete"
+                if sum(map(len, status["groups"].values())) == status["planned_runs"]
+                else "incomplete"
             )
         except Exception as error:
             status.update(state="blocked", error=type(error).__name__)

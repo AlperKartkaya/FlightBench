@@ -6,7 +6,11 @@ from unittest.mock import patch
 
 import pytest
 
-from examples.controllers.decision_apis import GeminiDecisionController, OpenAIDecisionController
+from examples.controllers.decision_apis import (
+    GeminiDecision2Controller,
+    GeminiDecisionController,
+    OpenAIDecisionController,
+)
 from examples.run_ten_trial_campaign import GROUPS, SEEDS, summarize, verify_decision_responses
 from flightbench.loading import ExternalController
 from flightbench.protocol import action_space, canonical_observation
@@ -95,7 +99,9 @@ def test_single_model_campaign_is_isolated_and_reuses_ten_seeds(
     trial.assert_called_once_with(group, 42, tmp_path)
 
 
-@pytest.mark.parametrize("cls", [OpenAIDecisionController, GeminiDecisionController])
+@pytest.mark.parametrize(
+    "cls", [OpenAIDecisionController, GeminiDecisionController, GeminiDecision2Controller]
+)
 def test_native_transports_preserve_protocol_and_log_without_keys(tmp_path, cls):
     response = {
         "model": cls.model,
@@ -395,3 +401,20 @@ def test_codex_stream_uses_final_answer_but_logs_all_channels(tmp_path):
         assert model._handle_event(completed, response) == answer
         event.assert_called_with(model, completed, response)
     assert json.loads(log.read_text())["response"]["response"] == payload
+
+
+def test_same_flight_compares_physics_not_answers(tmp_path):
+    import gzip
+
+    from examples.run_ten_trial_campaign import same_flight
+
+    rows = [{"folder": str(tmp_path), "run_id": str(seed)} for seed in (42, 101)]
+    for seed, altitude in [(42, 0), (101, 0), (101, 1)]:
+        record = {
+            "outcome": {"status": "landed", "quality": 40, "touchdown": {}},
+            "final_state": {"observation": {"altitude": altitude}},
+            "decisions": [seed],
+        }
+        (tmp_path / f"{seed}.json.gz").write_bytes(gzip.compress(json.dumps(record).encode()))
+        if seed == 101:
+            assert same_flight(rows) == (altitude == 0)

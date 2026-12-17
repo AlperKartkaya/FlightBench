@@ -11,7 +11,7 @@ def test_retired_jev_names_are_rejected(name):
         make_controller(name)
 
 
-@pytest.mark.parametrize("model", [None, "jev-1.14.0"])
+@pytest.mark.parametrize("model", [None, "jev-1.14.0", "jev-1.16.0"])
 def test_direct_jev_applies_selected_commands_without_fallback_or_blending(monkeypatch, model):
     import sys
     from types import SimpleNamespace

@@ -316,7 +316,7 @@ class CodexController:
 
 
 JEV_MODEL = "jev-1.13.0"
-JEV_MODELS = (JEV_MODEL, "jev-1.14.0")
+JEV_MODELS = (JEV_MODEL, "jev-1.14.0", "jev-1.16.0")
 
 
 class JevController:

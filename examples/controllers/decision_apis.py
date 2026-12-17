@@ -126,3 +126,7 @@ class GeminiDecisionController(OpenAIDecisionController):
 
     def payload(self, observation, questions):
         return {"model": self.model, "input": json.dumps(observation), "questions": questions}
+
+
+class GeminiDecision2Controller(GeminiDecisionController):
+    model = "gemini-decision-2"
