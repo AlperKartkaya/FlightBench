@@ -68,7 +68,7 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
         ("realtime", "antdigital/lingdt-decision-fast-1.0:free"),
     }
     assert len(results) == (
-        17
+        21
         + len(
             a100_cohorts
             | decision_cohorts
@@ -89,13 +89,18 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
         for key in a100_cohorts
     )
     assert sum(mode == "realtime" for mode, _ in results) == (
-        4
+        6
         + len(decision_cohorts)
         + sum(
             mode == "realtime"
             for mode, _ in a100_cohorts | new_cohorts | continuous_cohorts | colab_cohorts | snap_13
         )
     )
+    gemini = results["lockstep", "gemini-decision-2"]
+    assert gemini["repeated"] and gemini["successful"] == 1
+    assert gemini["best"] == 62.34
+    assert gemini["api_cost_usd"] == pytest.approx(0.035343)
+    assert results["realtime", "gemini-decision-2"]["failed"] == 10
     assert results["realtime", "jev-1.13.0"] | {"mean_latency_s": None} == {
         "mean_latency_s": None,
         "api_cost_usd": pytest.approx(0.0295522374),
@@ -340,6 +345,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
         assert model_labels == [
             "Jev 1.14",
             "Jev 1.13",
+            "Jev 1.16",
             "SubQ Snap 1.2",
             "Liquid d1.2",
             "Liquid d1.2-ultra",
@@ -350,6 +356,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             "Perplexity Decider v1.3",
             "Jev 1.14",
             "Jev 1.13",
+            "Jev 1.16",
             "GPT-6 Luna",
             "GPT-6.2 Sol",
             "GPT-6.1 Sol",
@@ -361,6 +368,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             "Liquid d1.2-ultra",
             "Liquid d1.3-ultra",
             "Liquid d1-ultra",
+            "Gemini Decision 2",
             "Microsoft Decision 1.1",
             "Luna Decision API",
             "SubQ Snap 1.2",
@@ -443,7 +451,7 @@ def test_highlights_are_independent_per_family_and_mode(trials):
         ("trial_average_highest", "GPT-6.2 Sol"),
     ):
         assert [(r["mode"], r["model"]) for r in rows if r[column]] == [
-            ("realtime", "Jev 1.14"),
+            ("realtime", "Jev 1.14" if column == "trial_highest" else "Jev 1.16"),
             ("realtime", "Liquid d1-ultra" if column == "trial_highest" else "Liquid d1.3-ultra"),
             ("lockstep", "Jev 1.14"),
             ("lockstep", codex),
@@ -588,6 +596,7 @@ def test_decision_rows_use_mean_logged_cost(trials):
         r["model"]: (r["latency_text"], r["cost_text"], r["cost_comparison"]) for r in decisions
     } == {
         "Microsoft Decision 1.1": ("0.778 s", "$0.0149", "1.0×"),
+        "Gemini Decision 2": ("3.975 s", "$0.0353", "2.4×"),
         "Gemini Decision 1": ("3.988 s", "$0.0313", "2.1×"),
         "Luna Decision API": ("0.275 s", "$0.0137", "0.9×"),
         "Microsoft Decision 1": ("0.895 s", "$0.0116", "0.8×"),
@@ -604,6 +613,7 @@ def test_decision_rows_use_mean_logged_cost(trials):
     assert {r["model"]: r["api_cost_usd"] for r in decisions} == pytest.approx(
         {
             "Microsoft Decision 1.1": 0.01493877,
+            "Gemini Decision 2": 0.035343,
             "Gemini Decision 1": 0.0313087,
             "Luna Decision API": 0.0137289,
             "Microsoft Decision 1": 0.0116339706,
@@ -699,6 +709,9 @@ def test_jev_cost_includes_the_drained_realtime_response():
     assert jev_flight_cost(run, [response, response]) == pytest.approx(0.000084)
     with pytest.raises(ValueError, match="Incomplete Jev response journal"):
         jev_flight_cost(run, [response])
+    response["response"]["truncated"] = True
+    with pytest.raises(ValueError, match="Invalid Jev pricing evidence"):
+        jev_flight_cost(run, [response, response])
 
 
 def test_luna_decisions_prices_cache_but_not_output():

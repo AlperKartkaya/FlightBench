@@ -37,11 +37,13 @@ DECISION_RATES = {
     "Microsoft-Decision-1": ("decision-1", "input_tokens", 0.042),
     "Microsoft-Decision-1.1": ("decision-1-1", "input_tokens", 0.042),
     "gpt-6-luna": ("gpt-6-luna", "input_tokens", 0.10),
+    "gemini-decision-2": ("gemini-decision-2", "total_input_tokens", 0.10),
     "gemini-decision-1": ("gemini-decision-1", "total_input_tokens", 0.10),
 }
 AUDITED_DECISION_CAMPAIGN = "2026-12-03-decision-apis"
 CONTINUOUS_DECISION_CAMPAIGN = "2026-12-04-decision-realtime-continuous"
 LIQUID_LOCKSTEP_CAMPAIGN = "2026-12-04-liquid-direct-lockstep"
+GEMINI_2 = "2026-12-17-gemini-decision-2"
 SNAP_13_CAMPAIGN = "2026-12-07-subq-snap-1.3"
 COLAB_CAMPAIGN = "2026-12-03-colab-local-models"
 H2O_MODEL = "h2oai/h2o-lightning-31b"
@@ -56,6 +58,7 @@ AUDITED_LOCKSTEP_REPEATS = {
 LOCKSTEP_REPEATS_BY_CAMPAIGN = {
     AUDITED_DECISION_CAMPAIGN: AUDITED_LOCKSTEP_REPEATS,
     LIQUID_LOCKSTEP_CAMPAIGN: {"d1-ultra": 2, "d1.2-ultra": 2},
+    GEMINI_2: {"gemini-decision-2": 2},
     SNAP_13_CAMPAIGN: {"subq-snap-1.3": 2},
 }
 SCORED_STATUSES = {
@@ -75,10 +78,12 @@ MODELS = {
     )
     for model, (family, name) in HISTORICAL_MODELS.items()
 } | {
+    "jev-1.16.0": ("Jev", "Jev 1.16", ""),
     SOL_MODEL: ("GPT-6.2 Sol", "GPT-6.2 Sol", "low"),
     "Microsoft-Decision-1": ("Decision API", "Microsoft Decision 1", ""),
     "Microsoft-Decision-1.1": ("Decision API", "Microsoft Decision 1.1", ""),
     "gpt-6-luna": ("Decision API", "Luna Decision API", ""),
+    "gemini-decision-2": ("Decision API", "Gemini Decision 2", ""),
     "gemini-decision-1": ("Decision API", "Gemini Decision 1", ""),
     "subq-snap-1.2": ("Decision API", "SubQ Snap 1.2", ""),
     "subq-snap-1.3": ("Decision API", "SubQ Snap 1.3", ""),
@@ -116,7 +121,17 @@ DECISION_REALTIME_MODELS = {
 A100 = "2026-11-25-a100-lockstep"
 A100_FOLLOWUP = "2026-11-27-a100-lockstep"
 JEV_REALTIME = "2026-11-27-jev-realtime"
+JEV_116 = "2026-12-17-jev-1.16-easy"
+PAIRED_CAMPAIGNS = {
+    JEV_116: ("jev", "jev-1.16.0", "jev-1.16"),
+    GEMINI_2: (
+        "examples.controllers.decision_apis:GeminiDecision2Controller",
+        "gemini-decision-2",
+        "gemini-decision-2",
+    ),
+}
 CAMPAIGNS = (
+    *PAIRED_CAMPAIGNS,
     "2026-11-15-ten-trial-easy",
     JEV_REALTIME,
     MS_11,
@@ -268,6 +283,8 @@ def jev_flight_cost(run, responses):
             event["status"] != 200
             or event["request"]["model"] != model
             or response["model"] != model
+            or response.get("truncated")
+            or response.get("truncation")
             or type(count) is not int
             or count <= 0
         ):
@@ -357,7 +374,7 @@ def refresh_local():
         realtime_model = DECISION_REALTIME_MODELS.get(campaign)
         if jev_realtime:
             source_hash = status["source"]["source_hash"]
-        elif realtime_model:
+        elif realtime_model or campaign in PAIRED_CAMPAIGNS:
             source_hash = read_json(evidence / "source.json")["identity"]["source_hash"]
         elif campaign == MS_11_REALTIME:
             realtime_model = "Microsoft-Decision-1.1"
@@ -408,9 +425,12 @@ def refresh_local():
                 config, outcome = run["config"], run["outcome"]
                 rescored = replay["rescored_result"]
                 local = campaign in (GLIDE, BISON)
-                schedule = (
-                    "continuous" if jev_realtime or (local and group == "realtime") else "fixed"
+                continuous = (
+                    jev_realtime
+                    or (local and group == "realtime")
+                    or (campaign in PAIRED_CAMPAIGNS and config["mode"] == "realtime")
                 )
+                schedule = "continuous" if continuous else "fixed"
                 if not (
                     expected == digest
                     and replay["source_run_id"] == run["run_id"] == run_id
@@ -428,8 +448,21 @@ def refresh_local():
                     and config["time_scale"] == 1
                     and config["decision_schedule"] == schedule
                     and (not local or group == config["mode"])
+                    and (
+                        campaign not in PAIRED_CAMPAIGNS
+                        or (
+                            (
+                                config["controller"],
+                                config["model"],
+                                group.removesuffix("-" + config["mode"]),
+                            )
+                            == PAIRED_CAMPAIGNS[campaign]
+                            and group.endswith("-" + config["mode"])
+                            and run["source_identity"]["source_hash"] == source_hash
+                        )
+                    )
                     and config["realtime_response_policy"]
-                    == ("apply-on-arrival" if local or jev_realtime else "discard-stale")
+                    == ("apply-on-arrival" if local or continuous else "discard-stale")
                     and config["reasoning_effort"] == "low"
                     and (
                         not jev_realtime
@@ -471,6 +504,8 @@ def refresh_local():
                         responses = [json.loads(line) for line in journal]
                     if config["controller"] == "jev":
                         cost = jev_flight_cost(run, responses)
+                        if campaign == JEV_116:
+                            cost *= 0.5  # TypeSafe introductory rate through 2026-12-31 UTC.
                     else:
                         cost = decision_flight_cost(
                             run, [e for e in responses if e.get("status") == 200]

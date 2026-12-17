@@ -31,10 +31,10 @@ there is no dated announcement. Decision APIs are dated by endpoint release.
 
 | Group | Release dates (2026) |
 | --- | --- |
-| Jev | [1.14: Oct 14](https://typesafe.ai/blog/jev-1-14), [1.13: Sep 15](https://typesafe.ai/blog/introducing-system-one-models-and-jev) |
+| Jev | [1.16](https://docs.typesafe.ai/models), [1.14: Oct 14](https://typesafe.ai/blog/jev-1-14), [1.13: Sep 15](https://typesafe.ai/blog/introducing-system-one-models-and-jev) |
 | Codex | [OpenAI changelog](https://developers.openai.com/api/docs/changelog): 6.2 Sol: Nov 17; 6.1 Terra: Oct 26; 6.1 Sol: Sep 29; 6 Luna: Sep 22; 6 Astra: Sep 3 |
 | Local | [Bison 1: Nov 20](https://www.baseten.co/resources/changelog/bison-1-and-groundhog-1-available-on-baseten/), [GLiDE v1.2: Oct 22](https://fastino.ai/blog/training-glide-sota-decision-model) |
-| Decision API | [Microsoft Decision 1.1: Nov 17](https://commandline.microsoft.com/microsoft-decision-model-ga/), [Gemini Decision 1: Nov 11](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/), [Luna: Oct 22](https://openai.com/index/decisions-api/), [Microsoft Decision 1: Oct 9](https://commandline.microsoft.com/microsoft-decision-1-model-foundry/) |
+| Decision API | [Gemini Decision 2](https://ai.google.dev/gemini-api/docs/models/gemini-decision-2), [Microsoft Decision 1.1: Nov 17](https://commandline.microsoft.com/microsoft-decision-model-ga/), [Gemini Decision 1: Nov 11](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/), [Luna: Oct 22](https://openai.com/index/decisions-api/), [Microsoft Decision 1: Oct 9](https://commandline.microsoft.com/microsoft-decision-1-model-foundry/) |
 
 | Local campaign | Eligible evidence | Excluded attempts |
 | --- | --- | ---: |
@@ -48,6 +48,8 @@ there is no dated announcement. Decision APIs are dated by endpoint release.
 | `2026-11-26-decision-realtime-luna` | Luna: 0/10 realtime (6 nose-first contacts, 2 runway excursions, 2 out of bounds) | 0 |
 | `2026-11-26-decision-realtime-gemini` | Gemini Decision 1: 0/10 realtime (10 out of bounds) | 0 |
 | `2026-11-27-jev-realtime` | 20 audited realtime flights: Jev 1.13 7/10; Jev 1.14 8/10 | 0 |
+| `2026-12-17-gemini-decision-2` | Gemini Decision 2: two identical Lockstep landings counted once; 0/10 Realtime (nine nose-first contacts, one runway excursion) | 0 |
+| `2026-12-17-jev-1.16-easy` | Jev 1.16: 10/10 Lockstep and 7/10 Realtime landings. Both initial Lockstep flights landed but differed in score, touchdown and final observation, so all ten seeds ran. | 0 |
 
 The first A100 campaign (`2026-11-25-a100-lockstep`) completed all 33 scored flights.
 Decider's first audited lockstep flight is retained; extra lockstep repeats and
@@ -69,13 +71,18 @@ The corresponding manifests, episode archives, replays and provider journals are
 retained locally under `leaderboard/campaigns/<campaign>/`, not bundled in this checkout.
 The local cohorts were replay-audited in their original environment; no strict leaderboard
 submission or hosted Bison API parity is claimed. Earlier Decision API realtime pilots are not
-pooled across different timing policies. The Gemini Decision 1 realtime adapter spaces HTTP
-requests by at least four seconds for quota; its result reflects that pacing, not unthrottled
+pooled across different timing policies. The Gemini Decision 1 and 2 realtime adapters space HTTP
+requests by at least four seconds for quota; their results reflect that pacing, not unthrottled
 provider performance. Microsoft Decision 1.1's realtime series uses
 the archived seed-42 flight plus nine repeats on the same simulator source and protocol.
 Its ten lockstep flights had identical requests, answers and applied actions. In realtime,
 all ten applied action sequences differed even though identical recorded requests received
 identical categorical answers and probabilities.
+
+Gemini Decision 2 landed with 62.34 on seeds 42 and 101. Both replays matched:
+all 143 requests and selected actions, touchdown and final observation were identical.
+Response probabilities differed on request 48. We retain both journals and count
+one physical outcome, not two independent landings.
 
 The original `2026-12-03-decision-apis` import contained 84 replay-verified flights. In Lockstep,
 the requests, returned answers (including probabilities and confidence), and applied
@@ -142,6 +149,7 @@ waiting for the next 2 Hz tick. Jev cost per flight is the mean across all ten f
 each mode. We use logged input
 tokens, including the final Realtime response when it arrives after the flight ends, at
 [TypeSafe's $0.042 per million input tokens](https://help.typesafe.ai/articles/5187202169-how-much-does-jev-cost).
+The December 17 Jev 1.16 campaign uses [the introductory rate of $0.021 per million input tokens](https://docs.typesafe.ai/models), valid through December 31, 2026 UTC.
 Cost comparisons use the Jev 1.14 mean in the same mode. Latency comparisons still use
 the historical Jev 1.14 reference for that mode.
 
@@ -176,12 +184,12 @@ clipping, rank transforms, or changing the score order. If the plotted raw
 scores are all equal, they stay tied at 50.
 
 The defaults are **α = 0.8** and a Gaussian bandwidth of **0.1 z-score units**.
-The current KDE uses 130 counted flights, including 53 failures. Of the 17
-plotted models, the six models originally between 60 and 70 went
-from spanning **8.47** points to **15.29** (+80%). The busiest fixed 10-point
-bin dropped from **6** models to **5**. The busiest sliding 10-point window
-dropped from **7** to **6**, and the number of adjacent gaps smaller than
-one point dropped from **7** to **5**.
+The current KDE uses 150 counted flights, including 53 failures. Of the 19
+plotted models, the ten originally between 60 and 70 went from spanning
+**7.36** points to **13.88** (+89%). The busiest fixed 10-point bin dropped
+from **10** models to **7**. The busiest sliding 10-point window dropped
+from **12** to **8**, and the number of adjacent gaps smaller than one point
+dropped from **9** to **7**.
 
 The chart compares **Unscaled** (Best Score × Success Rate), **Sigmoid only**,
 and **Hybrid KDE–CDF** for the same models on one 0–100 axis.
@@ -235,7 +243,10 @@ The estimates and costs reported by API responses are not invoice totals.
 | Microsoft Decision 1 | 2,769,993 | [$0.042](https://commandline.microsoft.com/microsoft-decision-1-model-foundry/) |
 | Gemini Decision 1 | 3,130,870 | [$0.10 paid tier](https://blog.google/innovation-and-ai/technology/developers-tools/gemini-decisions-api/) |
 
-All four endpoints have no output-token charge.
+Gemini Decision 2 used 706,860 input tokens across two Lockstep flights and
+256,700 across ten Realtime flights. Both use [Google’s paid-tier equivalent of
+$0.10 per million input tokens](https://ai.google.dev/gemini-api/docs/pricing#gemini-decision-2).
+None of these endpoints charges for output tokens.
 
 Rebuild the SVG and PNG for both themes from the CSV:
 

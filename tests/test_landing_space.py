@@ -73,23 +73,17 @@ def test_distribution_artifacts_use_the_same_cohort_and_shared_score_scale():
         ]
 
 
-def test_camera_places_metric_leaders_high_right_and_near():
-    for mode, rows in load_modes().items():
-        projected = {
-            r["name"]: project(*position(r["score"], r["cost"], r["ms"], mode)) for r in rows
-        }
-        assert (
-            max(projected, key=lambda name: projected[name][0])
-            == max(rows, key=lambda r: r["score"])["name"]
-        )
-        assert (
-            min(projected, key=lambda name: projected[name][1])
-            == min(rows, key=lambda r: r["ms"])["name"]
-        )
-        assert (
-            min(projected, key=lambda name: projected[name][2])
-            == min(rows, key=lambda r: r["cost"])["name"]
-        )
+@pytest.mark.parametrize("mode", ["realtime", "lockstep"])
+def test_camera_places_metric_leaders_high_right_and_near(mode):
+    cmin, cmax, mmin, mmax = SCALES[mode]
+
+    def projected(score, cost, ms):
+        return project(*position(score, cost, ms, mode))
+
+    # Compare each metric at fixed values of the other two axes.
+    assert projected(100, cmin, mmin)[0] > projected(0, cmin, mmin)[0]
+    assert projected(0, cmin, mmin)[1] < projected(0, cmin, mmax)[1]
+    assert projected(0, cmin, mmin)[2] < projected(0, cmax, mmin)[2]
 
 
 @pytest.mark.parametrize("mode", ["realtime", "lockstep"])
