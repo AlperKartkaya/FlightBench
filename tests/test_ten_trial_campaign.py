@@ -418,3 +418,26 @@ def test_same_flight_compares_physics_not_answers(tmp_path):
         (tmp_path / f"{seed}.json.gz").write_bytes(gzip.compress(json.dumps(record).encode()))
         if seed == 101:
             assert same_flight(rows) == (altitude == 0)
+
+
+def test_astra_63_runs_both_modes_with_pinned_model(monkeypatch, tmp_path):
+    import examples.run_ten_trial_campaign as campaign
+
+    for name in ("DATA", "EVIDENCE", "GROUPS"):
+        monkeypatch.setattr(campaign, name, getattr(campaign, name))
+    for index, mode in enumerate(("lockstep", "realtime")):
+        argv = [
+            "campaign",
+            "--astra-6-3",
+            "--trial",
+            str(index),
+            "--seed",
+            "42",
+            "--folder",
+            str(tmp_path),
+        ]
+        with patch("sys.argv", argv), patch.object(campaign, "trial") as trial:
+            campaign.main()
+        trial.assert_called_once_with(
+            (f"6.3-astra-low-{mode}", "codex", "openai-codex/gpt-6.3-astra", mode), 42, tmp_path
+        )

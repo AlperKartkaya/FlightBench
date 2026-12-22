@@ -162,6 +162,10 @@ def render(rows, mode, colors, theme):
             (-33, 26),
             (0, -44),
             (0, 44),
+            (24, -44),
+            (-24, -44),
+            (24, 44),
+            (-24, 44),
         ]:
             lx, ly = x + dx, y + dy
             front_y = front_left[1] + (lx - front_left[0]) * front_slope

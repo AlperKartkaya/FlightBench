@@ -348,7 +348,7 @@ def verify_episode(record, folder, group, seed, identity):
         states = [json.loads(r["input"][-1]["content"]) for r in requests]
         assert all(r["reasoning"] == {"effort": "low"} for r in requests)
         assert sum(r.get("event") == "response.completed" for r in raw) == len(requests)
-        if group == SOL_62:
+        if group == SOL_62 or cfg["model"] == "openai-codex/gpt-6.3-astra":
             model = group[2].removeprefix("openai-codex/")
             assert requests and all(r["model"] == model for r in requests)
             assert all(
@@ -470,6 +470,7 @@ def main():
     parser.add_argument("--resume", action="store_true")
     cohort = parser.add_mutually_exclusive_group()
     cohort.add_argument("--microsoft-decision-1-1", action="store_true")
+    cohort.add_argument("--astra-6-3", action="store_true")
     cohort.add_argument("--sol-6-2", action="store_true")
     cohort.add_argument("--gemini-2", action="store_true")
     cohort.add_argument("--jev-116", action="store_true")
@@ -488,6 +489,15 @@ def main():
                 "Microsoft-Decision-1.1",
                 "lockstep",
             )
+        ]
+    elif args.astra_6_3:
+        campaign = "2026-12-21-gpt-6.3-astra-easy"
+        cohort_flag = ["--astra-6-3"]
+        DATA = ROOT / "leaderboard/campaigns" / campaign
+        EVIDENCE = ROOT / "docs/evaluations" / campaign
+        GROUPS = [
+            (f"6.3-astra-low-{mode}", "codex", "openai-codex/gpt-6.3-astra", mode)
+            for mode in ("lockstep", "realtime")
         ]
     elif args.gemini_2:
         campaign = "2026-12-17-gemini-decision-2"
@@ -594,7 +604,12 @@ def main():
             for index, group in enumerate(GROUPS):
                 for seed in SEEDS:
                     runs = status["groups"][group[0]]
-                    if args.gemini_2 and index == 0 and len(runs) == 2 and same_flight(runs):
+                    if (
+                        (args.gemini_2 or args.astra_6_3)
+                        and index == 0
+                        and len(runs) == 2
+                        and same_flight(runs)
+                    ):
                         status["planned_runs"] = 12
                         break
                     if any(row["seed"] == seed for row in status["groups"][group[0]]):

@@ -32,6 +32,8 @@ OUTPUT = ROOT / "docs/benchmark"
 SOURCE = OUTPUT / "ten-trial-results.csv"
 SEEDS = (42, 101, 202, 303, 404, 505, 606, 707, 808, 909)
 MODES = ("realtime", "lockstep")
+ASTRA_MODEL = "openai-codex/gpt-6.3-astra"
+ASTRA = "2026-12-21-gpt-6.3-astra-easy"
 SOL_MODEL = "openai-codex/gpt-6.2-sol"
 DECISION_RATES = {
     "Microsoft-Decision-1": ("decision-1", "input_tokens", 0.042),
@@ -79,6 +81,7 @@ MODELS = {
     for model, (family, name) in HISTORICAL_MODELS.items()
 } | {
     "jev-1.16.0": ("Jev", "Jev 1.16", ""),
+    ASTRA_MODEL: ("GPT-6.3 Astra", "GPT-6.3 Astra", "low"),
     SOL_MODEL: ("GPT-6.2 Sol", "GPT-6.2 Sol", "low"),
     "Microsoft-Decision-1": ("Decision API", "Microsoft Decision 1", ""),
     "Microsoft-Decision-1.1": ("Decision API", "Microsoft Decision 1.1", ""),
@@ -123,6 +126,7 @@ A100_FOLLOWUP = "2026-11-27-a100-lockstep"
 JEV_REALTIME = "2026-11-27-jev-realtime"
 JEV_116 = "2026-12-17-jev-1.16-easy"
 PAIRED_CAMPAIGNS = {
+    ASTRA: ("codex", ASTRA_MODEL, "6.3-astra-low"),
     JEV_116: ("jev", "jev-1.16.0", "jev-1.16"),
     GEMINI_2: (
         "examples.controllers.decision_apis:GeminiDecision2Controller",
@@ -206,7 +210,9 @@ def summarize(trials):
         if run_id is not None:
             run_ids.add(run_id)
         priced = (
-            model.startswith("jev-") or model == SOL_MODEL or MODELS[model][0] == "Decision API"
+            model.startswith("jev-")
+            or model in (SOL_MODEL, ASTRA_MODEL)
+            or MODELS[model][0] == "Decision API"
         )
         cost = float(row["api_cost_usd"]) if priced else None
         if MODELS[model][0] == "Local":
@@ -243,7 +249,7 @@ def summarize(trials):
             stats.update(
                 successful=int(bool(successful)), failed=int(not successful), repeated=True
             )
-        if model == SOL_MODEL:
+        if model in (SOL_MODEL, ASTRA_MODEL) and mode == "lockstep":
             # Match the historical columns: use the best flight, with the lowest seed on a tie.
             seed = max(runs, key=lambda s: (runs[s][0] if runs[s][0] is not None else -1, -s))
             _, latency, cost = runs[seed]
@@ -354,6 +360,33 @@ def decision_flight_cost(run, responses):
             cost = tokens * rate / 1_000_000
         costs.append(cost)
     return sum(costs)
+
+
+def astra_flight_cost(run, journal):
+    from flightbench.benchmark import api_equivalent_cost
+
+    replies = [e["response"]["response"] for e in journal if e["event"] == "response.completed"]
+    decisions = run["decisions"]
+    if (
+        not replies
+        or len(replies) != run["diagnostics"]["requests_started"]
+        or not (0 <= len(replies) - len(decisions) <= int(run["config"]["mode"] == "realtime"))
+    ):
+        raise ValueError("Incomplete Astra journal")
+    total = 0.0
+    for i, reply in enumerate(replies):
+        usage = reply["usage"]
+        cost = api_equivalent_cost(ASTRA_MODEL, usage)
+        if (
+            reply["model"] != ASTRA_MODEL.removeprefix("openai-codex/")
+            or reply["truncation"] != "disabled"
+            or cost is None
+            or usage["input_tokens"] > 272_000
+            or (i < len(decisions) and usage != decisions[i]["decision_info"]["usage"])
+        ):
+            raise ValueError("Invalid Astra pricing evidence")
+        total += cost
+    return total
 
 
 def refresh_local():
@@ -487,7 +520,10 @@ def refresh_local():
                 if local and group == "lockstep" and row["seed"] != SEEDS[0]:
                     continue
                 cost = None
-                if campaign == SOL:
+                if campaign == ASTRA:
+                    with (folder / "provider.jsonl").open() as journal:
+                        cost = astra_flight_cost(run, map(json.loads, journal))
+                elif campaign == SOL:
                     (usage,) = episode_rows([run])
                     cost = usage["cost_usd"]
                     if (

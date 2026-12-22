@@ -68,7 +68,7 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
         ("realtime", "antdigital/lingdt-decision-fast-1.0:free"),
     }
     assert len(results) == (
-        21
+        23
         + len(
             a100_cohorts
             | decision_cohorts
@@ -89,7 +89,7 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
         for key in a100_cohorts
     )
     assert sum(mode == "realtime" for mode, _ in results) == (
-        6
+        7
         + len(decision_cohorts)
         + sum(
             mode == "realtime"
@@ -359,6 +359,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             "Jev 1.16",
             "GPT-6 Luna",
             "GPT-6.2 Sol",
+            "GPT-6.3 Astra",
             "GPT-6.1 Sol",
             "GPT-6.1 Terra",
             "GPT-6 Astra",
@@ -524,6 +525,18 @@ def test_historical_latency_and_non_jev_flight_costs_are_unchanged(trials):
             "height": 10,
             "cornerRadius": 1.5,
         }
+
+
+def test_astra63_prices_best_lockstep_and_all_realtime_replies(trials):
+    results = summarize(trials)
+    lock = results["lockstep", "openai-codex/gpt-6.3-astra"]
+    assert (lock["successful"], lock["best"]) == (8, 78.574)
+    assert lock["average"] == pytest.approx(73.130375)
+    assert lock["api_cost_usd"] == pytest.approx(2.818592)
+    assert lock["mean_latency_s"] == pytest.approx(2.582994)
+    realtime = results["realtime", "openai-codex/gpt-6.3-astra"]
+    assert realtime["failed"] == 10
+    assert realtime["api_cost_usd"] == pytest.approx(0.213184)
 
 
 def test_sol62_uses_best_flight_cost_and_latency(trials):
