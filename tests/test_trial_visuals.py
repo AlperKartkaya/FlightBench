@@ -15,6 +15,7 @@ from examples.build_trial_visuals import (
     AUDITED_DECISION_CAMPAIGN,
     AUDITED_LOCKSTEP_REPEATS,
     COLAB_CAMPAIGN,
+    COLAB_FOUR_MODELS,
     CONTINUOUS_DECISION_CAMPAIGN,
     DECISION_REALTIME_MODELS,
     H2O_MODEL,
@@ -54,7 +55,11 @@ def test_cohorts_keep_modes_separate_and_average_only_successful_flights(trials)
     new_cohorts = {
         (t["mode"], t["model"]) for t in trials if t["campaign"] == AUDITED_DECISION_CAMPAIGN
     }
-    colab_cohorts = {(t["mode"], t["model"]) for t in trials if t["campaign"] == COLAB_CAMPAIGN}
+    colab_cohorts = {
+        (t["mode"], t["model"])
+        for t in trials
+        if t["campaign"] in (COLAB_CAMPAIGN, COLAB_FOUR_MODELS)
+    }
     continuous_cohorts = {
         (t["mode"], t["model"]) for t in trials if t["campaign"] == CONTINUOUS_DECISION_CAMPAIGN
     }
@@ -191,6 +196,7 @@ def test_imported_trials_survive_refresh(tmp_path, monkeypatch, trials):
             LIQUID_LOCKSTEP_CAMPAIGN,
             SNAP_13_CAMPAIGN,
             COLAB_CAMPAIGN,
+            COLAB_FOUR_MODELS,
         )
     ]
 
@@ -334,6 +340,7 @@ def test_readme_assets_reproduce_with_realtime_first(trials):
             ("kudhab", "Kudhab"),
             ("groundhog-1", "Groundhog 1"),
             (H2O_MODEL, "H2O Lightning 31B"),
+            ("strands-decider-26b-a4b-gemma4-v2-2611", "Strands v2 26B-A4B"),
             ("karpo-decision-31B", "Karpo Decision 31B"),
             ("vllm-sr/d3-turbo", "d3-turbo"),
             ("t-tech/T-Decision-1-27B", "T-Decision 1 27B"),
@@ -795,3 +802,17 @@ def test_rendered_labels_reproduce(trials):
         assert [list(n.itertext()) for n in prev.findall(".//s:text", ns)] == [
             list(n.itertext()) for n in fresh.findall(".//s:text", ns)
         ]
+
+
+def test_strands_26b_verified_cohort(trials):
+    model = "strands-decider-26b-a4b-gemma4-v2-2611"
+    results = summarize(trials)
+    lockstep = results["lockstep", model]
+    assert lockstep["repeated"] and lockstep["successful"] == 1
+    assert lockstep["best"] == lockstep["average"] == 1.085
+    assert lockstep.get("api_cost_usd") is None
+    assert results["realtime", model]["failed"] == 10
+    rows = display_rows(merge_rows(load_rows(HISTORICAL_OUTPUT / "results.json"), results))
+    strands = [r for r in rows if r["model"] == "Strands v2 26B-A4B"]
+    assert len(strands) == 1 and strands[0]["mode"] == "lockstep"
+    assert [s["kind"] for s in strands[0]["segments"]] == ["repeat"] * 9 + ["success"]

@@ -171,7 +171,8 @@ def test_local_models_keep_logged_cost_or_use_same_mode_jev_for_plotting():
     )
     assumed = {name: row["cost"] for name, row in lockstep.items() if row["cost_assumed"]}
     assert assumed == dict.fromkeys(
-        ("Kudhab", "Strands Decider v2 31B", "H2O Lightning 31B"), lockstep["Jev 1.14"]["cost"]
+        ("Kudhab", "Strands Decider v2 31B", "Strands v2 26B-A4B", "H2O Lightning 31B"),
+        lockstep["Jev 1.14"]["cost"],
     )
     assert not any(row["cost_assumed"] for row in modes["realtime"])
     assert all(row["name"] != "Groundhog 1" for row in modes["realtime"])

@@ -60,6 +60,7 @@ Its exploratory realtime flights are kept out of the chart and CSV.
 
 | Colab model and release date | Lockstep landings | Realtime landings |
 | --- | ---: | ---: |
+| Strands Decider v2 26B-A4B (Colab A100 80 GB, Dec 25) | 1/1 (1.085; two identical verified flights) | 0/10 |
 | Strands Decider v2 31B ([Nov 23](https://strandsagents.com/blog/introducing-strands-decider-v2/)) | 1/1 (74.50) | 0/10 (exploratory) |
 | Groundhog 1 ([Nov 20](https://www.baseten.co/resources/changelog/bison-1-and-groundhog-1-available-on-baseten/)) | 1/1 (64.61) | 0/10 |
 | Kudhab ([Nov 17](https://huggingface.co/plantwaterer/kudhab/commits/main)) | 1/1 (67.14) | 0/10 |
@@ -229,7 +230,7 @@ catalog lists a versionless GLiDE endpoint; the estimate uses the published
 v1.2 launch rate, not a claim about which weights the current endpoint serves.
 
 H2O's Lockstep token logs were not retained, so its cost is unreported. No
-public per-token rate was verified for Kudhab, Strands Decider v2 31B,
+public per-token rate was verified for Kudhab, Strands Decider v2 31B or 26B-A4B,
 KnowLine-31B Gen2, Karpo Decision 31B or T-Decision 1 27B. The
 [Decision Models d3-turbo endpoint](https://decisionmodels.io/models) has
 limited availability and allows three questions per request, versus four in
@@ -270,3 +271,16 @@ On the machine with the original logs, add `--refresh-local` to re-export the CS
 after checking the manifests and replay outputs. The audited December 3, 4 and 7 imports
 are preserved on refresh. The Sol 6.2 campaign is included
 only after all ten runs pass its audit.
+
+The December 25 Strands Decider v2 26B-A4B import belongs to campaign
+`2026-12-24-colab-four-models`. The BF16, unquantized A100-SXM4-80GB run
+used weight revision `099eb33e6c4ac0dafc967f73c0042a0cf3e78758` and native
+runtime revision `27a3ddabc496440ed8677b3253e0b5a598d4e640`. All 12 episodes
+passed input/action audits, physics replay and episode-hash verification.
+Lockstep seeds 42 and 101 produced the same physical outcome and score
+1.085, so they count once. All ten Realtime flights failed; their rows remain
+in the CSV but are omitted from successful-landing charts. Logged token
+usage includes final drained responses; no exact-model public rate was
+verified, so table cost stays blank and 3D cost uses the starred Jev 1.14
+position fallback. This model is separate from the earlier 31B checkpoint.
+The import is preserved by `--refresh-local`.

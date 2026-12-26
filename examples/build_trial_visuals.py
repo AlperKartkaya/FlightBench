@@ -48,6 +48,7 @@ LIQUID_LOCKSTEP_CAMPAIGN = "2026-12-04-liquid-direct-lockstep"
 GEMINI_2 = "2026-12-17-gemini-decision-2"
 SNAP_13_CAMPAIGN = "2026-12-07-subq-snap-1.3"
 COLAB_CAMPAIGN = "2026-12-03-colab-local-models"
+COLAB_FOUR_MODELS = "2026-12-24-colab-four-models"
 H2O_MODEL = "h2oai/h2o-lightning-31b"
 # Number of replay-verified identical request, answer and action sequences.
 AUDITED_LOCKSTEP_REPEATS = {
@@ -62,6 +63,7 @@ LOCKSTEP_REPEATS_BY_CAMPAIGN = {
     LIQUID_LOCKSTEP_CAMPAIGN: {"d1-ultra": 2, "d1.2-ultra": 2},
     GEMINI_2: {"gemini-decision-2": 2},
     SNAP_13_CAMPAIGN: {"subq-snap-1.3": 2},
+    COLAB_FOUR_MODELS: {"strands-decider-26b-a4b-gemma4-v2-2611": 2},
 }
 SCORED_STATUSES = {
     "landed",
@@ -104,6 +106,7 @@ MODELS = {
     "knowline-31b-gen2": ("Local", "KnowLine-31B Gen2", ""),
     "groundhog-1": ("Local", "Groundhog 1", ""),
     "strands-decider-31B-gemma4-v2-2611": ("Local", "Strands Decider v2 31B", ""),
+    "strands-decider-26b-a4b-gemma4-v2-2611": ("Local", "Strands v2 26B-A4B", ""),
     "kudhab": ("Local", "Kudhab", ""),
     "karpo-decision-31B": ("Local", "Karpo Decision 31B", ""),
     H2O_MODEL: ("Local", "H2O Lightning 31B", ""),
@@ -576,6 +579,7 @@ def refresh_local():
                     LIQUID_LOCKSTEP_CAMPAIGN,
                     SNAP_13_CAMPAIGN,
                     COLAB_CAMPAIGN,
+                    COLAB_FOUR_MODELS,
                 )
             )
     summarize(trials)
